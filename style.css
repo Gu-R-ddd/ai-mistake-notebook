@@ -73,6 +73,7 @@ label {
   color: #374151;
 }
 
+input[type="text"],
 select,
 textarea {
   width: 100%;
@@ -89,13 +90,14 @@ textarea {
   resize: vertical;
 }
 
+input[type="text"]:focus,
 select:focus,
 textarea:focus {
   outline: 2px solid #2563eb;
   border-color: transparent;
 }
 
-/* 图片上传区（Day 2 占位） */
+/* 图片选择、预览与识别 */
 .upload-zone {
   margin-top: 16px;
   border: 2px dashed #d1d5db;
@@ -111,6 +113,9 @@ textarea:focus {
 }
 
 .upload-label {
+  border: 0;
+  background: transparent;
+  font: inherit;
   margin: 0;
   cursor: pointer;
   color: #2563eb;
@@ -130,8 +135,9 @@ textarea:focus {
 }
 
 .image-preview img {
-  max-width: 200px;
-  max-height: 160px;
+  max-width: 100%;
+  max-height: 300px;
+  object-fit: contain;
   border-radius: 8px;
   margin-top: 12px;
 }
@@ -270,4 +276,23 @@ textarea:focus {
   font-weight: 600;
   box-shadow: 0 4px 16px rgba(0, 0, 0, 0.15);
   z-index: 1000;
+}
+
+[hidden] { display: none !important; }
+.upload-hint, .image-file-name { color: #6b7280; font-size: 12px; margin-top: 8px; overflow-wrap: anywhere; }
+.ocr-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 14px; }
+.ocr-actions .btn { min-width: 120px; padding: 10px 16px; }
+.btn-outline { background: #fff; border: 1px solid #cbd5e1; color: #475569; }
+.btn:disabled, .upload-label:disabled { opacity: 0.55; cursor: not-allowed; transform: none; }
+.ocr-status { margin-top: 12px; padding: 10px 12px; border-radius: 8px; background: #eff6ff; color: #1e40af; font-size: 13px; white-space: pre-wrap; text-align: left; }
+.ocr-status[data-state="error"] { background: #fef2f2; color: #b91c1c; }
+.ocr-status[data-state="warning"] { background: #fffbeb; color: #92400e; }
+.ocr-status[data-state="success"] { background: #ecfdf5; color: #047857; }
+.knowledge-tag { color: #475569; font-size: 12px; margin-bottom: 8px; overflow-wrap: anywhere; }
+.toast.error { background: #dc2626; }
+@media (max-width: 480px) {
+  .card { padding: 18px; }
+  .header h1 { font-size: 23px; }
+  .logo { font-size: 38px; }
+  .item-meta { align-items: flex-start; flex-wrap: wrap; gap: 8px; }
 }

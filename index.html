@@ -42,13 +42,22 @@
     <label for="question">题目内容</label>
     <textarea id="question" placeholder="在这里输入或粘贴你的错题…&#10;例如：已知函数 f(x)=x²-2x，求 f(x) 的最小值。"></textarea>
 
-    <!-- 图片上传区：Day 2 只是占位，Day 3 接通 OCR -->
+    <label for="knowledgePoint">知识点</label>
+    <input id="knowledgePoint" type="text" maxlength="160" placeholder="识别后自动填写，也可以手动修改">
+
+    <!-- Day 3：选择图片后，由用户主动发起识别 -->
     <div class="upload-zone" id="uploadZone">
-      <input type="file" id="imageInput" accept="image/*" hidden>
-      <label for="imageInput" class="upload-label">
-        📷 点击上传题目图片 <span class="badge">Day 3 接通 OCR</span>
-      </label>
+      <input type="file" id="imageInput" accept="image/jpeg,image/png,image/webp" hidden>
+      <button type="button" id="chooseImageBtn" class="upload-label">📷 选择错题图片</button>
+      <p class="upload-hint">支持 JPG、PNG、WebP，单张不超过 10 MB。请尽量裁剪到一道题。</p>
       <div id="imagePreview" class="image-preview"></div>
+      <p id="imageFileName" class="image-file-name"></p>
+      <div class="ocr-actions">
+        <button type="button" id="recognizeBtn" class="btn btn-primary" disabled>识别并填入</button>
+        <button type="button" id="removeImageBtn" class="btn btn-outline" hidden>移除图片</button>
+      </div>
+      <p class="upload-hint">点击识别后，图片会发送给 AI 处理，并填入题目、科目和知识点。请核对后保存。</p>
+      <p id="ocrStatus" class="ocr-status" role="status" aria-live="polite" hidden></p>
     </div>
 
     <div class="button-row">
@@ -71,6 +80,8 @@
 
 </div>
 
+<script src="prompts.js"></script>
+<script src="ai.js"></script>
 <script src="app.js"></script>
 </body>
 </html>
