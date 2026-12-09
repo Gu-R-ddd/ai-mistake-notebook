@@ -290,9 +290,36 @@ textarea:focus {
 .ocr-status[data-state="success"] { background: #ecfdf5; color: #047857; }
 .knowledge-tag { color: #475569; font-size: 12px; margin-bottom: 8px; overflow-wrap: anywhere; }
 .toast.error { background: #dc2626; }
+.btn-analysis { background: #0f766e; color: white; }
+.btn-analysis:hover { background: #115e59; }
+.form-hint { color: #64748b; font-size: 12px; margin-top: 8px; }
+.editing-hint { color: #1d4ed8; background: #eff6ff; padding: 10px 12px; border-radius: 8px; font-size: 13px; margin-top: 12px; }
+.analysis-status { color: #64748b; font-size: 14px; white-space: pre-wrap; }
+.analysis-status[data-state="error"] { color: #b91c1c; }
+.analysis-status[data-state="warning"] { color: #92400e; }
+.analysis-status[data-state="success"] { color: #047857; }
+.analysis-grid { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 14px; }
+.analysis-block { min-width: 0; padding: 16px; border: 1px solid #e2e8f0; border-radius: 10px; background: #f8fafc; }
+.analysis-block h3 { font-size: 15px; margin-bottom: 9px; color: #1e293b; }
+.analysis-block p, .analysis-block li, .additional-info li { font-size: 14px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.solution-block { grid-column: 1 / -1; }
+.analysis-block ol, .additional-info ul { padding-left: 23px; }
+.analysis-block li + li { margin-top: 8px; }
+.verdict-chip { display: inline-block; margin: 14px 0; border-radius: 20px; padding: 5px 12px; color: #92400e; background: #fef3c7; font-size: 13px; font-weight: 600; }
+.verdict-chip[data-verdict="correct"] { color: #065f46; background: #d1fae5; }
+.verdict-chip[data-verdict="incorrect"] { color: #9f1239; background: #ffe4e6; }
+.additional-info { margin-top: 14px; background: #fffbeb; border-radius: 10px; padding: 14px; color: #92400e; }
+.list-actions { display: flex; align-items: center; gap: 12px; margin-top: 12px; flex-wrap: wrap; }
+.list-actions .delete-btn { margin: 0; }
+.view-btn { border: 0; background: #eff6ff; color: #1d4ed8; padding: 7px 10px; border-radius: 7px; cursor: pointer; font: inherit; font-size: 13px; }
+.student-answer { margin-top: 9px; font-size: 13px; color: #475569; }
+.student-answer summary { cursor: pointer; }
+.student-answer p { margin-top: 6px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.saved-analysis { display: inline-block; font-size: 12px; color: #0f766e; margin-top: 8px; }
 @media (max-width: 480px) {
   .card { padding: 18px; }
   .header h1 { font-size: 23px; }
   .logo { font-size: 38px; }
   .item-meta { align-items: flex-start; flex-wrap: wrap; gap: 8px; }
+  .analysis-grid { grid-template-columns: minmax(0,1fr); }
 }

@@ -21,7 +21,7 @@
 
   <!-- 录入区（Day 2 核心） -->
   <section class="card input-card">
-    <h2>➕ 录入错题</h2>
+    <h2>➕ 录入与分析错题</h2>
 
     <label for="subject">科目</label>
     <select id="subject">
@@ -60,9 +60,30 @@
       <p id="ocrStatus" class="ocr-status" role="status" aria-live="polite" hidden></p>
     </div>
 
+    <label for="studentAnswer">我的答案 / 解题过程</label>
+    <textarea id="studentAnswer" placeholder="请保留你实际的作答过程。例如：2(x+3)=10，我去括号得到 2x+3=10，所以 x=3.5。"></textarea>
+    <p class="form-hint">分析根据上面的题目文字和作答进行；图形题请补全关键条件。过程越完整，越容易定位错误，也可以先只保存题目。</p>
+    <p id="editingHint" class="editing-hint" hidden>正在编辑已保存的错题，保存会更新原记录。</p>
     <div class="button-row">
       <button id="saveBtn" class="btn btn-primary">💾 保存错题</button>
-      <button id="analyzeBtn" class="btn btn-secondary" disabled>🤖 AI 分析 <span class="badge">Day 4 开放</span></button>
+      <button id="analyzeBtn" class="btn btn-analysis">🤖 AI 分析错因</button>
+      <button id="cancelEditBtn" class="btn btn-outline" hidden>返回新建</button>
+    </div>
+  </section>
+
+  <section id="analysisPanel" class="card" aria-labelledby="analysisHeading">
+    <h2 id="analysisHeading">🤖 错因分析</h2>
+    <p id="analysisStatus" class="analysis-status" role="status" aria-live="polite">填写题目和你的作答后，点击“AI 分析错因”。</p>
+    <div id="analysisResult" hidden>
+      <p id="analysisVerdict" class="verdict-chip"></p>
+      <div class="analysis-grid">
+        <article class="analysis-block"><h3>① 错误定位</h3><p id="errorLocation"></p></article>
+        <article class="analysis-block"><h3>② 原因分析</h3><p id="errorReason"></p></article>
+        <article class="analysis-block solution-block"><h3>③ 正确解法</h3><ol id="solutionSteps"></ol><p id="solutionUnavailable" hidden>题目信息不足，暂时无法给出确定解法。</p></article>
+        <article class="analysis-block solution-block"><h3>④ 易错提醒</h3><p id="errorTip"></p></article>
+      </div>
+      <div id="additionalInfoBox" class="additional-info" hidden><strong>建议补充的信息</strong><ul id="additionalInfoList"></ul></div>
+      <p class="form-hint">核对分析后点击“保存错题”。保存后可从列表“查看 / 继续编辑”重新打开。</p>
     </div>
   </section>
 

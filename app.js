@@ -1,6 +1,6 @@
 /* ============================================
    AI 智能错题本 - 交互逻辑
-   Day 3：保留手动录入与存储，加入图片预览和 AI 识别
+   Day 4：保留 OCR 与旧记录，加入学生作答、错因分析和继续编辑
    ============================================ */
 
 // 存储用的键名（相当于抽屉的标签）
@@ -24,8 +24,21 @@ document.addEventListener('DOMContentLoaded', () => {
   const preview = document.getElementById('imagePreview');
   const fileName = document.getElementById('imageFileName');
   const ocrStatus = document.getElementById('ocrStatus');
+  const studentAnswerInput = document.getElementById('studentAnswer');
+  const analyzeBtn = document.getElementById('analyzeBtn');
+  const cancelEditBtn = document.getElementById('cancelEditBtn');
+  const editingHint = document.getElementById('editingHint');
+  const analysisPanel = document.getElementById('analysisPanel');
+  const analysisStatus = document.getElementById('analysisStatus');
+  const analysisResult = document.getElementById('analysisResult');
+  const verdictLabels = {incorrect:'作答存在问题',correct:'作答正确',insufficient:'信息不足，需要补充'};
   let selectedImage = null;
   let busy = false;
+  let editingId = null;
+  let currentAnalysis = null;
+  let analysisSignature = null;
+  let analysisDirty = false;
+  let baselineSignature = inputSignature();
 
   // 页面一打开，先把已保存的错题显示出来
   try { renderList(); }
@@ -47,26 +60,60 @@ document.addEventListener('DOMContentLoaded', () => {
       // 图片只用于本次识别，不将整张图片存入 localStorage。
       const mistakes = loadMistakes();
 
-      // 添加新错题，用时间戳作为编号。
-      mistakes.unshift({
-        id: Date.now(),
-        subject: subject,
-        question: question,
-        knowledgePoint: knowledgeInput.value.trim(),
-        time: new Date().toLocaleString('zh-CN')
-      });
+      const input = analysisInput();
+      let errorAnalysis = currentAnalysis && analysisSignature === inputSignature() ? currentAnalysis : null;
+      const fields = {subject,question,knowledgePoint:input.knowledgePoint,studentAnswer:input.studentAnswer,errorAnalysis,updatedAt:new Date().toISOString()};
+      if (editingId === null) {
+        mistakes.unshift({id:Date.now(),...fields,time:new Date().toLocaleString('zh-CN')});
+      } else {
+        const index = mistakes.findIndex(item => item.id === editingId);
+        if (index < 0) throw new Error('原记录已不存在');
+        // 未改输入时保留历史分析，避免重存旧记录时丢失原有字段。
+        if (!errorAnalysis && inputSignature() === baselineSignature && !analysisDirty) {
+          fields.errorAnalysis = mistakes[index].errorAnalysis || null;
+        }
+        mistakes[index] = {...mistakes[index],...fields};
+      }
 
       // 存回 localStorage
       saveMistakes(mistakes);
 
-      // 清空输入框
-      questionInput.value = '';
-      knowledgeInput.value = '';
-
       // 刷新列表 + 提示
       renderList();
+      resetForm();
       showToast('保存成功！');
     } catch { showToast('保存失败，请检查浏览器存储是否可用或空间是否充足。', 'error'); }
+  });
+
+  for (const field of [questionInput, knowledgeInput, studentAnswerInput]) {
+    field.addEventListener('input', () => invalidateAnalysis('输入已修改，请重新分析后保存。'));
+  }
+  subjectInput.addEventListener('change', () => invalidateAnalysis('科目已修改，请重新分析后保存。'));
+  cancelEditBtn.addEventListener('click', () => {
+    if (hasUnsavedChanges() && !confirm('当前修改尚未保存，确定返回新建吗？')) return;
+    resetForm();
+  });
+  analyzeBtn.addEventListener('click', async () => {
+    if (busy) return;
+    const input = analysisInput();
+    if (!input.question) { showToast('请先输入或识别题目内容。','error'); questionInput.focus(); return; }
+    if (!input.studentAnswer) { showToast('请填写你的答案或解题过程。','error'); studentAnswerInput.focus(); return; }
+    setBusy(true,'analysis');
+    setAnalysisStatus('分析中，请稍候…');
+    const requestedSignature = inputSignature();
+    try {
+      if (!window.NotebookAI || !window.NotebookAI.analyzeError) throw new Error('分析组件加载不完整，请刷新后重试。');
+      const result = await window.NotebookAI.analyzeError(input);
+      if (requestedSignature !== inputSignature()) throw new Error('输入已经变化，请重新分析。');
+      currentAnalysis = result;
+      analysisSignature = requestedSignature;
+      analysisDirty = true;
+      renderAnalysis(result);
+      setAnalysisStatus(result.verdict === 'insufficient' ? '信息不足，请先补充条件；本次不会给出确定解法。' : '分析完成，请核对后保存。',result.verdict === 'insufficient' ? 'warning' : 'success');
+      analysisPanel.scrollIntoView({behavior:'smooth',block:'start'});
+    } catch (error) {
+      setAnalysisStatus(error.message + (currentAnalysis ? '\n原来的分析结果仍然保留。' : ''),'error');
+    } finally { setBusy(false); }
   });
 
   chooseImageBtn.addEventListener('click', () => imageInput.click());
@@ -106,7 +153,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
   recognizeBtn.addEventListener('click', async () => {
     if (busy || !selectedImage) return;
-    setBusy(true);
+    setBusy(true,'ocr');
     setStatus('识别中，请稍候…');
     try {
       if (!window.NotebookAI) throw new Error('识别功能加载失败，请刷新页面后重试。');
@@ -116,6 +163,7 @@ document.addEventListener('DOMContentLoaded', () => {
       questionInput.value = result.question;
       subjectInput.value = result.subject;
       knowledgeInput.value = result.knowledgePoint;
+      invalidateAnalysis('题目已更新，请核对它和你的作答是否对应，再重新分析。');
       const warning = result.uncertainParts.join('；');
       setStatus(result.needsReview
         ? `识别完成，有内容需要核对。${warning ? '\n' + warning : ''}\n请对照原图修改后保存。`
@@ -130,7 +178,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const data = localStorage.getItem(STORAGE_KEY);
     // 如果没有数据，返回空数组；有就解析成数组
     const parsed = data ? JSON.parse(data) : [];
-    if (!Array.isArray(parsed)) throw new Error('存储数据格式异常');
+    if (!Array.isArray(parsed) || parsed.some(item => !item || typeof item !== 'object')) throw new Error('存储数据格式异常');
     return parsed;
   }
 
@@ -163,21 +211,25 @@ document.addEventListener('DOMContentLoaded', () => {
         </div>
         ${item.knowledgePoint ? `<div class="knowledge-tag">知识点：${escapeHtml(item.knowledgePoint)}</div>` : ''}
         <div class="item-question">${escapeHtml(item.question)}</div>
-        <button class="delete-btn" type="button">🗑 删除</button>
+        ${item.studentAnswer ? `<details class="student-answer"><summary>我的作答</summary><p>${escapeHtml(item.studentAnswer)}</p></details>` : ''}
+        ${item.errorAnalysis ? `<p class="saved-analysis">已保存分析${verdictLabels[item.errorAnalysis.verdict] ? '：' + verdictLabels[item.errorAnalysis.verdict] : ''}</p>` : ''}
+        <div class="list-actions"><button class="view-btn" type="button">查看 / 继续编辑</button><button class="delete-btn" type="button">🗑 删除</button></div>
       `;
+      div.querySelector('.view-btn').addEventListener('click', () => openMistake(item));
       div.querySelector('.delete-btn').addEventListener('click', () => window.deleteMistake(item.id));
       list.appendChild(div);
     });
   }
 
-  // 删除错题（挂在 window 上，供按钮的 onclick 调用）
+  // 删除前由使用者确认，继续编辑时保持同一条记录。
   window.deleteMistake = function(id) {
     if (!confirm('确定要删除这道错题吗？')) return;
     try {
-    const mistakes = loadMistakes().filter(item => item.id !== id);
-    saveMistakes(mistakes);
-    renderList();
-    showToast('已删除');
+      const mistakes = loadMistakes().filter(item => item.id !== id);
+      saveMistakes(mistakes);
+      renderList();
+      if (editingId === id) resetForm();
+      showToast('已删除');
     } catch { showToast('删除失败，原有数据已保留。', 'error'); }
   };
 
@@ -203,7 +255,7 @@ document.addEventListener('DOMContentLoaded', () => {
     ocrStatus.hidden = !message;
   }
 
-  function setBusy(value) {
+  function setBusy(value, task = 'image') {
     busy = value;
     imageInput.disabled = value;
     chooseImageBtn.disabled = value;
@@ -212,9 +264,104 @@ document.addEventListener('DOMContentLoaded', () => {
     subjectInput.disabled = value;
     questionInput.disabled = value;
     knowledgeInput.disabled = value;
+    studentAnswerInput.disabled = value;
+    analyzeBtn.disabled = value;
+    cancelEditBtn.disabled = value;
     saveBtn.disabled = value;
-    recognizeBtn.textContent = value ? '处理中…' : '识别并填入';
+    recognizeBtn.textContent = value && task === 'ocr' ? '识别中…' : value ? '处理中…' : '识别并填入';
+    analyzeBtn.textContent = value && task === 'analysis' ? '分析中…' : '🤖 AI 分析错因';
+    list.querySelectorAll('button').forEach(button => { button.disabled = value; });
     document.getElementById('uploadZone').setAttribute('aria-busy', String(value));
+  }
+
+  function analysisInput() {
+    return {question:questionInput.value.trim(),studentAnswer:studentAnswerInput.value.trim(),subject:subjectInput.value,knowledgePoint:knowledgeInput.value.trim()};
+  }
+  function inputSignature() { return JSON.stringify(analysisInput()); }
+  function hasUnsavedChanges() { return inputSignature() !== baselineSignature || analysisDirty || selectedImage !== null; }
+  function setAnalysisStatus(message, state = 'info') { analysisStatus.textContent = message; analysisStatus.dataset.state = state; }
+  function invalidateAnalysis(message) {
+    if (!currentAnalysis) return;
+    currentAnalysis = null;
+    analysisSignature = null;
+    analysisDirty = true;
+    analysisResult.hidden = true;
+    setAnalysisStatus(message,'warning');
+  }
+  function clearImage() {
+    selectedImage = null;
+    imageInput.value = '';
+    preview.replaceChildren();
+    fileName.textContent = '';
+    removeImageBtn.hidden = true;
+    setStatus('');
+  }
+  function resetForm() {
+    editingId = null;
+    questionInput.value = '';
+    knowledgeInput.value = '';
+    studentAnswerInput.value = '';
+    currentAnalysis = null;
+    analysisSignature = null;
+    analysisDirty = false;
+    analysisResult.hidden = true;
+    cancelEditBtn.hidden = true;
+    editingHint.hidden = true;
+    saveBtn.textContent = '💾 保存错题';
+    setAnalysisStatus('填写题目和你的作答后，点击“AI 分析错因”。');
+    clearImage();
+    baselineSignature = inputSignature();
+    setBusy(false);
+  }
+  function validSavedAnalysis(value) {
+    return value && typeof value === 'object' && Object.hasOwn(verdictLabels,value.verdict)
+      && ['errorLocation','reason','tip'].every(key => typeof value[key] === 'string')
+      && Array.isArray(value.solution) && value.solution.every(step => typeof step === 'string');
+  }
+  function renderAnalysis(result) {
+    document.getElementById('analysisVerdict').textContent = verdictLabels[result.verdict];
+    document.getElementById('analysisVerdict').dataset.verdict = result.verdict;
+    document.getElementById('errorLocation').textContent = result.errorLocation;
+    document.getElementById('errorReason').textContent = result.reason;
+    document.getElementById('errorTip').textContent = result.tip;
+    const steps = document.getElementById('solutionSteps');
+    steps.replaceChildren();
+    const solution = result.verdict === 'insufficient' ? [] : result.solution;
+    for (const step of solution) { const li=document.createElement('li');li.textContent=step;steps.appendChild(li); }
+    document.getElementById('solutionUnavailable').hidden = solution.length > 0;
+    const additional = document.getElementById('additionalInfoList');
+    additional.replaceChildren();
+    for (const info of Array.isArray(result.additionalInfo) ? result.additionalInfo : []) {
+      if (typeof info !== 'string') continue;
+      const li=document.createElement('li');li.textContent=info;additional.appendChild(li);
+    }
+    document.getElementById('additionalInfoBox').hidden = !additional.childElementCount;
+    analysisResult.hidden = false;
+  }
+  function openMistake(item) {
+    if (busy) return;
+    if (hasUnsavedChanges() && !confirm('当前输入尚未保存，确定打开另一条错题吗？')) return;
+    clearImage();
+    editingId = item.id;
+    const subject = item.subject || '其他';
+    if (!Array.from(subjectInput.options, option => option.value).includes(subject)) {
+      const option=document.createElement('option');option.value=subject;option.textContent=subject;subjectInput.appendChild(option);
+    }
+    subjectInput.value = subject;
+    questionInput.value = item.question || '';
+    knowledgeInput.value = item.knowledgePoint || '';
+    studentAnswerInput.value = item.studentAnswer || '';
+    currentAnalysis = validSavedAnalysis(item.errorAnalysis) ? item.errorAnalysis : null;
+    analysisSignature = currentAnalysis ? inputSignature() : null;
+    analysisDirty = false;
+    baselineSignature = inputSignature();
+    cancelEditBtn.hidden = false;
+    editingHint.hidden = false;
+    saveBtn.textContent = '💾 保存修改';
+    if (currentAnalysis) { renderAnalysis(currentAnalysis);setAnalysisStatus('已打开保存的分析，可继续编辑或重新分析。','success'); }
+    else { analysisResult.hidden=true;setAnalysisStatus('已打开错题，补充作答后可以分析。'); }
+    setBusy(false);
+    document.querySelector('.input-card').scrollIntoView({behavior:'smooth',block:'start'});
   }
 
   async function prepareImage(file) {
