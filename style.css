@@ -323,3 +323,19 @@ textarea:focus {
   .item-meta { align-items: flex-start; flex-wrap: wrap; gap: 8px; }
   .analysis-grid { grid-template-columns: minmax(0,1fr); }
 }
+/* Day 5：三道变式练习，参考答案默认折叠 */
+.practice-goal { margin: 12px 0; color: #0f766e; font-weight: 600; overflow-wrap: anywhere; }
+.practice-questions { display: grid; gap: 14px; }
+.practice-question { padding: 18px; border: 1px solid #e2e8f0; border-radius: 12px; background: #f8fafc; min-width: 0; }
+.practice-question h3 { margin: 0 0 10px; font-size: 16px; color: #334155; }
+.practice-question p, .practice-question li { white-space: pre-wrap; overflow-wrap: anywhere; }
+.practice-question > p { margin-bottom: 14px; }
+.practice-answer { border-top: 1px solid #e2e8f0; padding-top: 12px; }
+.practice-answer summary { color: #2563eb; cursor: pointer; font-weight: 600; }
+.practice-answer h4 { margin-top: 14px; margin-bottom: 6px; font-size: 14px; }
+.practice-answer ol { padding-left: 24px; }
+.practice-answer li { padding-bottom: 6px; }
+.practice-check { margin-top: 10px; color: #0f766e; }
+.saved-practice { color: #0f766e; font-size: 13px; margin-top: 8px; }
+#generateBtn { margin-top: 12px; }
+@media (max-width: 480px) { .practice-question { padding: 14px; } }

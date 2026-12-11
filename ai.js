@@ -52,6 +52,40 @@
     return {verdict:parsed.verdict,...fields,solution,additionalInfo};
   }
 
+  function normalizePractice(content, sourceQuestion) {
+    if (typeof content !== 'string' || !content.trim()) throw new Error('练习结果为空，请稍后重试。');
+    let parsed;
+    try { parsed=JSON.parse(content.trim().replace(/^```(?:json)?\s*/i,'').replace(/\s*```$/,'')); }
+    catch { throw new Error('练习结果格式异常，请重试。'); }
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) throw new Error('练习结果格式异常，请重试。');
+    if (parsed.status === 'insufficient') {
+      if (typeof parsed.message !== 'string' || !parsed.message.trim() || parsed.message.length > 1000) throw new Error('练习结果缺少补充信息，请重试。');
+      return {status:'insufficient',goal:'',message:parsed.message.trim(),questions:[]};
+    }
+    if (parsed.status !== 'ok' || typeof parsed.goal !== 'string' || !parsed.goal.trim() || parsed.goal.length > 500
+      || !Array.isArray(parsed.questions) || parsed.questions.length !== 3) throw new Error('练习结果不是完整的三道题，请重试。');
+    const levels=['基础巩固','同类应用','适度进阶'];
+    const seen=new Set();
+    // 只修复 printf 格式字符串边界多出的一层转义，保留内部合法转义。
+    const cleanText=value=>value.trim().replace(/(\bprintf\s*\(\s*)\\"([^"\\\r\n]*)\\"(?=\s*,)/g,'$1"$2"');
+    const comparable=value=>value.replace(/\s+/g,'').replace(/[。.!！?？:：]/g,'');
+    const questions=parsed.questions.map((item,index)=>{
+      if (!item || item.id !== index+1 || item.level !== levels[index]) throw new Error('练习顺序或难度标记异常，请重试。');
+      const fields={};
+      for (const [key,max] of [['question',4000],['answer',3000],['checkPoint',1000]]) {
+        if (typeof item[key] !== 'string' || !item[key].trim() || item[key].length > max) throw new Error('练习题目或答案不完整，请重试。');
+        fields[key]=cleanText(item[key]);
+      }
+      const key=comparable(fields.question);
+      if (key === comparable(sourceQuestion) || seen.has(key)) throw new Error('练习重复了原题或其他练习，请重新生成。');
+      seen.add(key);
+      if (!Array.isArray(item.solution) || item.solution.length < 2 || item.solution.length > 8
+        || item.solution.some(step=>typeof step !== 'string' || !step.trim() || step.length > 3000)) throw new Error('练习解析不完整，请重试。');
+      return {id:index+1,level:levels[index],...fields,solution:item.solution.map(cleanText)};
+    });
+    return {status:'ok',goal:parsed.goal.trim(),message:'',questions};
+  }
+
   function responseError(status, task) {
     if (status === 401 || status === 403) return `${task}服务认证失败，请联系项目维护者检查配置。`;
     if (status === 402) return `${task}服务额度不足，请联系项目维护者。`;
@@ -123,5 +157,23 @@
     const content=await requestContent([{role:'user',content:global.NotebookPrompts.buildAnalysisPrompt(input,version)}],options,'分析',2400);
     return {...normalizeAnalysis(content),promptVersion:version};
   }
-  global.NotebookAI = Object.freeze({ recognizeImage, analyzeError });
+  async function generatePractice(input, options = {}) {
+    if (!input || typeof input.question !== 'string' || !input.question.trim()) throw new Error('请先输入题目并完成错因分析。');
+    if (typeof input.studentAnswer !== 'string' || !input.studentAnswer.trim()) throw new Error('请先填写作答并完成错因分析。');
+    if (input.question.length > 12000 || input.studentAnswer.length > 8000) throw new Error('题目或作答过长，请保留这一题的关键内容。');
+    const analysis=input.errorAnalysis;
+    if (!analysis || !['incorrect','correct'].includes(analysis.verdict)) throw new Error('请先补全题目并完成可确定结论的错因分析，再生成练习。');
+    if (['errorLocation','reason','tip'].some(key=>typeof analysis[key] !== 'string' || !analysis[key].trim() || analysis[key].length > 4000)
+      || !Array.isArray(analysis.solution) || !analysis.solution.length || analysis.solution.length > 12
+      || analysis.solution.some(step=>typeof step !== 'string' || !step.trim() || step.length > 3000)) throw new Error('原分析内容不完整，请重新分析后生成练习。');
+    if (!global.NotebookPrompts || typeof global.NotebookPrompts.buildPracticePrompt !== 'function'
+      || typeof global.NotebookPrompts.buildPracticeReviewPrompt !== 'function') throw new Error('练习组件加载不完整，请刷新后重试。');
+    const content=await requestContent([{role:'user',content:global.NotebookPrompts.buildPracticePrompt(input)}],options,'练习生成',4000);
+    const draft=normalizePractice(content,input.question);
+    if (draft.status === 'insufficient') return {...draft,promptVersion:global.NotebookPrompts.PRACTICE_VERSION};
+    // 单独求解复核，不把仅通过 JSON 字段检查的草稿直接当作最终练习。
+    const reviewedContent=await requestContent([{role:'user',content:global.NotebookPrompts.buildPracticeReviewPrompt(input,draft)}],options,'练习核对',4000);
+    return {...normalizePractice(reviewedContent,input.question),promptVersion:global.NotebookPrompts.PRACTICE_VERSION,reviewPromptVersion:global.NotebookPrompts.PRACTICE_REVIEW_VERSION};
+  }
+  global.NotebookAI = Object.freeze({ recognizeImage, analyzeError, generatePractice });
 })(window);

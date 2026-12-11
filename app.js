@@ -1,6 +1,6 @@
 /* ============================================
    AI 智能错题本 - 交互逻辑
-   Day 4：保留 OCR 与旧记录，加入学生作答、错因分析和继续编辑
+   Day 5：在错因分析之后生成、查看和保存对应的变式练习
    ============================================ */
 
 // 存储用的键名（相当于抽屉的标签）
@@ -31,6 +31,10 @@ document.addEventListener('DOMContentLoaded', () => {
   const analysisPanel = document.getElementById('analysisPanel');
   const analysisStatus = document.getElementById('analysisStatus');
   const analysisResult = document.getElementById('analysisResult');
+  const generateBtn = document.getElementById('generateBtn');
+  const practicePanel = document.getElementById('practicePanel');
+  const practiceStatus = document.getElementById('practiceStatus');
+  const practiceResult = document.getElementById('practiceResult');
   const verdictLabels = {incorrect:'作答存在问题',correct:'作答正确',insufficient:'信息不足，需要补充'};
   let selectedImage = null;
   let busy = false;
@@ -38,6 +42,8 @@ document.addEventListener('DOMContentLoaded', () => {
   let currentAnalysis = null;
   let analysisSignature = null;
   let analysisDirty = false;
+  let currentPractice = null;
+  let practiceDirty = false;
   let baselineSignature = inputSignature();
 
   // 页面一打开，先把已保存的错题显示出来
@@ -62,7 +68,8 @@ document.addEventListener('DOMContentLoaded', () => {
 
       const input = analysisInput();
       let errorAnalysis = currentAnalysis && analysisSignature === inputSignature() ? currentAnalysis : null;
-      const fields = {subject,question,knowledgePoint:input.knowledgePoint,studentAnswer:input.studentAnswer,errorAnalysis,updatedAt:new Date().toISOString()};
+      const practiceSet = currentPractice && currentPractice.sourceSignature === practiceSourceSignature() ? currentPractice : null;
+      const fields = {subject,question,knowledgePoint:input.knowledgePoint,studentAnswer:input.studentAnswer,errorAnalysis,practiceSet,updatedAt:new Date().toISOString()};
       if (editingId === null) {
         mistakes.unshift({id:Date.now(),...fields,time:new Date().toLocaleString('zh-CN')});
       } else {
@@ -71,6 +78,9 @@ document.addEventListener('DOMContentLoaded', () => {
         // 未改输入时保留历史分析，避免重存旧记录时丢失原有字段。
         if (!errorAnalysis && inputSignature() === baselineSignature && !analysisDirty) {
           fields.errorAnalysis = mistakes[index].errorAnalysis || null;
+        }
+        if (!practiceSet && inputSignature() === baselineSignature && !analysisDirty && !practiceDirty) {
+          fields.practiceSet = mistakes[index].practiceSet || null;
         }
         mistakes[index] = {...mistakes[index],...fields};
       }
@@ -105,14 +115,37 @@ document.addEventListener('DOMContentLoaded', () => {
       if (!window.NotebookAI || !window.NotebookAI.analyzeError) throw new Error('分析组件加载不完整，请刷新后重试。');
       const result = await window.NotebookAI.analyzeError(input);
       if (requestedSignature !== inputSignature()) throw new Error('输入已经变化，请重新分析。');
+      invalidatePractice('分析已更新，请重新生成对应的练习题。');
       currentAnalysis = result;
       analysisSignature = requestedSignature;
       analysisDirty = true;
       renderAnalysis(result);
       setAnalysisStatus(result.verdict === 'insufficient' ? '信息不足，请先补充条件；本次不会给出确定解法。' : '分析完成，请核对后保存。',result.verdict === 'insufficient' ? 'warning' : 'success');
+      setPracticeStatus(result.verdict === 'insufficient' ? '原题信息不足，先补充条件并重新分析，再生成练习。' : '分析已完成，可以生成三道对应的练习。',result.verdict === 'insufficient' ? 'warning' : 'info');
       analysisPanel.scrollIntoView({behavior:'smooth',block:'start'});
     } catch (error) {
       setAnalysisStatus(error.message + (currentAnalysis ? '\n原来的分析结果仍然保留。' : ''),'error');
+    } finally { setBusy(false); }
+  });
+
+  generateBtn.addEventListener('click', async () => {
+    if (busy) return;
+    if (!canGeneratePractice()) { setPracticeStatus('请先补全题目并完成错因分析。','warning'); return; }
+    const requestedSignature = practiceSourceSignature();
+    setBusy(true,'practice');
+    setPracticeStatus('正在生成并核对三道变式题，请稍候…');
+    try {
+      if (!window.NotebookAI || !window.NotebookAI.generatePractice) throw new Error('练习组件加载不完整，请刷新后重试。');
+      const result = await window.NotebookAI.generatePractice({...analysisInput(),errorAnalysis:currentAnalysis});
+      if (requestedSignature !== practiceSourceSignature()) throw new Error('原题或分析已经变化，请重新生成。');
+      if (result.status === 'insufficient') throw new Error('暂不能生成：' + result.message);
+      currentPractice = {...result,sourceSignature:requestedSignature,generatedAt:new Date().toISOString()};
+      practiceDirty = true;
+      renderPractice(currentPractice);
+      setPracticeStatus('三道练习已生成。先做题，再展开参考答案；核对后保存。','success');
+      practicePanel.scrollIntoView({behavior:'smooth',block:'start'});
+    } catch (error) {
+      setPracticeStatus(error.message + (currentPractice ? '\n原来的一组练习仍然保留。' : ''),'error');
     } finally { setBusy(false); }
   });
 
@@ -213,6 +246,7 @@ document.addEventListener('DOMContentLoaded', () => {
         <div class="item-question">${escapeHtml(item.question)}</div>
         ${item.studentAnswer ? `<details class="student-answer"><summary>我的作答</summary><p>${escapeHtml(item.studentAnswer)}</p></details>` : ''}
         ${item.errorAnalysis ? `<p class="saved-analysis">已保存分析${verdictLabels[item.errorAnalysis.verdict] ? '：' + verdictLabels[item.errorAnalysis.verdict] : ''}</p>` : ''}
+        ${item.practiceSet && Array.isArray(item.practiceSet.questions) && item.practiceSet.questions.length === 3 ? '<p class="saved-practice">已保存练习：3 道</p>' : ''}
         <div class="list-actions"><button class="view-btn" type="button">查看 / 继续编辑</button><button class="delete-btn" type="button">🗑 删除</button></div>
       `;
       div.querySelector('.view-btn').addEventListener('click', () => openMistake(item));
@@ -268,24 +302,29 @@ document.addEventListener('DOMContentLoaded', () => {
     analyzeBtn.disabled = value;
     cancelEditBtn.disabled = value;
     saveBtn.disabled = value;
+    generateBtn.disabled = value || !canGeneratePractice();
     recognizeBtn.textContent = value && task === 'ocr' ? '识别中…' : value ? '处理中…' : '识别并填入';
     analyzeBtn.textContent = value && task === 'analysis' ? '分析中…' : '🤖 AI 分析错因';
+    generateBtn.textContent = value && task === 'practice' ? '生成中…' : currentPractice ? '🧩 重新生成 3 道变式题' : '🧩 生成 3 道变式题';
     list.querySelectorAll('button').forEach(button => { button.disabled = value; });
     document.getElementById('uploadZone').setAttribute('aria-busy', String(value));
+    practicePanel.setAttribute('aria-busy', String(value && task === 'practice'));
   }
 
   function analysisInput() {
     return {question:questionInput.value.trim(),studentAnswer:studentAnswerInput.value.trim(),subject:subjectInput.value,knowledgePoint:knowledgeInput.value.trim()};
   }
   function inputSignature() { return JSON.stringify(analysisInput()); }
-  function hasUnsavedChanges() { return inputSignature() !== baselineSignature || analysisDirty || selectedImage !== null; }
+  function hasUnsavedChanges() { return inputSignature() !== baselineSignature || analysisDirty || practiceDirty || selectedImage !== null; }
   function setAnalysisStatus(message, state = 'info') { analysisStatus.textContent = message; analysisStatus.dataset.state = state; }
   function invalidateAnalysis(message) {
+    invalidatePractice('题目或作答已修改，请重新分析并生成练习。');
     if (!currentAnalysis) return;
     currentAnalysis = null;
     analysisSignature = null;
     analysisDirty = true;
     analysisResult.hidden = true;
+    generateBtn.disabled = true;
     setAnalysisStatus(message,'warning');
   }
   function clearImage() {
@@ -304,6 +343,10 @@ document.addEventListener('DOMContentLoaded', () => {
     currentAnalysis = null;
     analysisSignature = null;
     analysisDirty = false;
+    currentPractice = null;
+    practiceDirty = false;
+    practiceResult.hidden = true;
+    setPracticeStatus('先完成错因分析，再生成对应的练习题。');
     analysisResult.hidden = true;
     cancelEditBtn.hidden = true;
     editingHint.hidden = true;
@@ -338,6 +381,47 @@ document.addEventListener('DOMContentLoaded', () => {
     document.getElementById('additionalInfoBox').hidden = !additional.childElementCount;
     analysisResult.hidden = false;
   }
+  function practiceSourceSignature() { return JSON.stringify({...analysisInput(),errorAnalysis:currentAnalysis}); }
+  function canGeneratePractice() {
+    return currentAnalysis && currentAnalysis.verdict !== 'insufficient' && analysisSignature === inputSignature();
+  }
+  function setPracticeStatus(message, state = 'info') { practiceStatus.textContent=message;practiceStatus.dataset.state=state; }
+  function invalidatePractice(message) {
+    if (!currentPractice) return;
+    currentPractice=null;
+    practiceDirty=true;
+    practiceResult.hidden=true;
+    generateBtn.textContent='🧩 生成 3 道变式题';
+    setPracticeStatus(message,'warning');
+  }
+  function validSavedPractice(value) {
+    return value && value.status === 'ok' && canGeneratePractice() && value.sourceSignature === practiceSourceSignature()
+      && typeof value.goal === 'string' && Array.isArray(value.questions) && value.questions.length === 3
+      && value.questions.every((item,index)=>item && item.id === index+1 && ['基础巩固','同类应用','适度进阶'][index] === item.level
+        && ['question','answer','checkPoint'].every(key=>typeof item[key] === 'string')
+        && Array.isArray(item.solution) && item.solution.every(step=>typeof step === 'string'));
+  }
+  function renderPractice(result) {
+    document.getElementById('practiceGoal').textContent='练习目标：' + result.goal;
+    const questions=document.getElementById('practiceQuestions');
+    questions.replaceChildren();
+    for (const item of result.questions) {
+      const card=document.createElement('article');card.className='practice-question';
+      const heading=document.createElement('h3');heading.textContent=`第 ${item.id} 题 · ${item.level}`;
+      const question=document.createElement('p');question.textContent=item.question;
+      const details=document.createElement('details');details.className='practice-answer';
+      const summary=document.createElement('summary');summary.textContent='查看参考答案与解析';
+      const answerHeading=document.createElement('h4');answerHeading.textContent='参考答案';
+      const answer=document.createElement('p');answer.textContent=item.answer;
+      const stepsHeading=document.createElement('h4');stepsHeading.textContent='解题步骤';
+      const steps=document.createElement('ol');
+      for (const step of item.solution) { const li=document.createElement('li');li.textContent=step;steps.appendChild(li); }
+      const check=document.createElement('p');check.className='practice-check';check.textContent='检查动作：' + item.checkPoint;
+      details.append(summary,answerHeading,answer,stepsHeading,steps,check);
+      card.append(heading,question,details);questions.appendChild(card);
+    }
+    practiceResult.hidden=false;
+  }
   function openMistake(item) {
     if (busy) return;
     if (hasUnsavedChanges() && !confirm('当前输入尚未保存，确定打开另一条错题吗？')) return;
@@ -354,12 +438,19 @@ document.addEventListener('DOMContentLoaded', () => {
     currentAnalysis = validSavedAnalysis(item.errorAnalysis) ? item.errorAnalysis : null;
     analysisSignature = currentAnalysis ? inputSignature() : null;
     analysisDirty = false;
+    currentPractice = validSavedPractice(item.practiceSet) ? item.practiceSet : null;
+    practiceDirty = false;
     baselineSignature = inputSignature();
     cancelEditBtn.hidden = false;
     editingHint.hidden = false;
     saveBtn.textContent = '💾 保存修改';
     if (currentAnalysis) { renderAnalysis(currentAnalysis);setAnalysisStatus('已打开保存的分析，可继续编辑或重新分析。','success'); }
     else { analysisResult.hidden=true;setAnalysisStatus('已打开错题，补充作答后可以分析。'); }
+    if (currentPractice) { renderPractice(currentPractice);setPracticeStatus('已打开保存的三道练习，参考答案默认收起。','success'); }
+    else {
+      practiceResult.hidden=true;
+      setPracticeStatus(currentAnalysis && currentAnalysis.verdict !== 'insufficient' ? '可以根据这道题的分析生成三道练习。' : '先补全题目并完成错因分析，再生成练习。');
+    }
     setBusy(false);
     document.querySelector('.input-card').scrollIntoView({behavior:'smooth',block:'start'});
   }

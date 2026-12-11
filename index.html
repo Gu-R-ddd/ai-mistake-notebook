@@ -87,6 +87,18 @@
     </div>
   </section>
 
+  <section id="practicePanel" class="card" aria-labelledby="practiceHeading">
+    <h2 id="practiceHeading">🧩 变式练习</h2>
+    <p class="form-hint">围绕原题的知识点，由浅入深练三道。先独立作答，再展开参考答案核对。</p>
+    <button id="generateBtn" type="button" class="btn btn-analysis" disabled>🧩 生成 3 道变式题</button>
+    <p id="practiceStatus" class="analysis-status" role="status" aria-live="polite">先完成错因分析，再生成对应的练习题。</p>
+    <div id="practiceResult" hidden>
+      <p id="practiceGoal" class="practice-goal"></p>
+      <div id="practiceQuestions" class="practice-questions"></div>
+      <p class="form-hint">练习和参考答案由 AI 生成，请核对。点击上方“保存错题”或“保存修改”，可将本组练习一起保存。</p>
+    </div>
+  </section>
+
   <!-- 错题列表区（Day 2 核心） -->
   <section class="card">
     <div class="list-header">
