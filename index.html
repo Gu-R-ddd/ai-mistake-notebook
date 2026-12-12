@@ -65,9 +65,26 @@
     <p class="form-hint">分析根据上面的题目文字和作答进行；图形题请补全关键条件。过程越完整，越容易定位错误，也可以先只保存题目。</p>
     <p id="editingHint" class="editing-hint" hidden>正在编辑已保存的错题，保存会更新原记录。</p>
     <div class="button-row">
+      <button id="processBtn" type="button" class="btn btn-primary">🚀 一键完成并保存</button>
       <button id="saveBtn" class="btn btn-primary">💾 保存错题</button>
       <button id="analyzeBtn" class="btn btn-analysis">🤖 AI 分析错因</button>
       <button id="cancelEditBtn" class="btn btn-outline" hidden>返回新建</button>
+    </div>
+    <div id="workflowPanel" class="workflow-panel" aria-labelledby="workflowHeading">
+      <h3 id="workflowHeading">处理进度</h3>
+      <p class="form-hint">填好你的作答后，一次完成识别、分析、练习和保存。有图片时会先更新题目；不确定的识别内容会请你核对。</p>
+      <ol id="workflowSteps" class="workflow-steps">
+        <li data-step="ocr" data-state="pending"><strong>1. 识别题目</strong><span>待开始</span></li>
+        <li data-step="analysis" data-state="pending"><strong>2. 错因分析</strong><span>待开始</span></li>
+        <li data-step="practice" data-state="pending"><strong>3. 变式练习</strong><span>待开始</span></li>
+        <li data-step="save" data-state="pending"><strong>4. 本地保存</strong><span>待开始</span></li>
+      </ol>
+      <p id="workflowStatus" class="analysis-status" role="status" aria-live="polite">可以逐步操作，也可以点击“一键完成并保存”。</p>
+      <div class="button-row">
+        <button id="retryWorkflowBtn" type="button" class="btn btn-outline" hidden>从中断处继续</button>
+        <button id="confirmReviewBtn" type="button" class="btn btn-outline" hidden>已核对题目，继续</button>
+      </div>
+      <ul id="workflowLog" class="workflow-log" role="log" aria-label="处理日志" aria-live="polite"></ul>
     </div>
   </section>
 
@@ -115,6 +132,7 @@
 
 <script src="prompts.js"></script>
 <script src="ai.js"></script>
+<script src="workflow.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

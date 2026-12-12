@@ -339,3 +339,17 @@ textarea:focus {
 .saved-practice { color: #0f766e; font-size: 13px; margin-top: 8px; }
 #generateBtn { margin-top: 12px; }
 @media (max-width: 480px) { .practice-question { padding: 14px; } }
+/* Day 6：整合进度与可恢复的错误提示 */
+.workflow-panel { margin-top: 20px; padding: 18px; background: #f8fafc; border: 1px solid #dbe6ef; border-radius: 12px; }
+.workflow-panel h3 { font-size: 16px; color: #334155; }
+.workflow-steps { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 8px; list-style: none; padding: 0; margin: 14px 0; }
+.workflow-steps li { display: grid; gap: 6px; padding: 12px; border: 1px solid #e2e8f0; border-radius: 8px; font-size: 13px; min-width: 0; }
+.workflow-steps li strong, .workflow-steps li span { overflow-wrap: anywhere; }
+.workflow-steps li span { color: #64748b; }
+.workflow-steps li[data-state="running"] { border-color: #2563eb; background: #eff6ff; }
+.workflow-steps li[data-state="completed"], .workflow-steps li[data-state="skipped"] { border-color: #99d5c5; background: #effcf7; }
+.workflow-steps li[data-state="error"] { border-color: #fda4af; background: #fff1f2; }
+.workflow-steps li[data-state="paused"] { border-color: #fcd34d; background: #fffbeb; }
+.workflow-log { padding-left: 18px; margin-top: 8px; color: #64748b; font-size: 12px; max-height: 150px; overflow-y: auto; overflow-wrap: anywhere; }
+.workflow-log li { margin-bottom: 5px; }
+@media (max-width: 600px) { .workflow-steps { grid-template-columns: repeat(2,minmax(0,1fr)); } .workflow-panel { padding: 14px; } }

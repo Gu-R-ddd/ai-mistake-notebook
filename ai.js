@@ -118,6 +118,7 @@
         } catch (error) {
           // 仅对未取得 HTTP 响应的网络错误重试一次，认证等 HTTP 错误不重试。
           if (error.name === 'AbortError' || !(error instanceof TypeError) || attempt > 0) throw error;
+          if (typeof options.onProgress === 'function') options.onProgress({phase:'retry',task,attempt:2});
           await new Promise(resolve => setTimeout(resolve, options.retryDelayMs ?? 600));
         }
       }
@@ -168,10 +169,12 @@
       || analysis.solution.some(step=>typeof step !== 'string' || !step.trim() || step.length > 3000)) throw new Error('原分析内容不完整，请重新分析后生成练习。');
     if (!global.NotebookPrompts || typeof global.NotebookPrompts.buildPracticePrompt !== 'function'
       || typeof global.NotebookPrompts.buildPracticeReviewPrompt !== 'function') throw new Error('练习组件加载不完整，请刷新后重试。');
+    if (typeof options.onProgress === 'function') options.onProgress({phase:'generate'});
     const content=await requestContent([{role:'user',content:global.NotebookPrompts.buildPracticePrompt(input)}],options,'练习生成',4000);
     const draft=normalizePractice(content,input.question);
     if (draft.status === 'insufficient') return {...draft,promptVersion:global.NotebookPrompts.PRACTICE_VERSION};
     // 单独求解复核，不把仅通过 JSON 字段检查的草稿直接当作最终练习。
+    if (typeof options.onProgress === 'function') options.onProgress({phase:'review'});
     const reviewedContent=await requestContent([{role:'user',content:global.NotebookPrompts.buildPracticeReviewPrompt(input,draft)}],options,'练习核对',4000);
     return {...normalizePractice(reviewedContent,input.question),promptVersion:global.NotebookPrompts.PRACTICE_VERSION,reviewPromptVersion:global.NotebookPrompts.PRACTICE_REVIEW_VERSION};
   }

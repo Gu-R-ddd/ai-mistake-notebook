@@ -6,7 +6,7 @@
 
 已经克隆过的队友，在自己的项目目录执行 `git pull`。第一次获取请克隆或下载整个仓库并解压。
 
-运行时请保持这五个文件在同一目录：`index.html`、`style.css`、`app.js`、`ai.js`、`prompts.js`。单独转发 HTML 会丢失样式或功能；GitHub 的源码页面用于查看代码。
+运行时请保持这六个文件在同一目录：`index.html`、`style.css`、`app.js`、`ai.js`、`prompts.js`、`workflow.js`。单独转发 HTML 会丢失样式或功能；GitHub 的源码页面用于查看代码。
 
 ## 在电脑上运行
 
@@ -20,6 +20,12 @@ python -m http.server 8766 --bind 127.0.0.1
 `127.0.0.1` 指打开者自己的电脑；给队友分享项目时请发仓库链接。全员点击同一网址使用需要另外部署完整网站。
 
 ## 练习流程
+
+Day6 可以选择图片（或输入题目），填好自己的作答，点击“一键完成并保存”。进度会显示识别、分析、练习和保存四个阶段。识别结果有不确定内容时会暂停，请对照原图修改后点击“已核对题目，继续”。
+
+中途失败会保留题目、作答和已完成结果；点击“从中断处继续”，会复用与当前输入一致的分析和练习。输入变动后会重新执行受影响的阶段。保存完成后留在原记录上，再次处理会更新该记录，不重复新增。
+
+仍然可以按下面的按钮逐步操作：
 
 1. 输入题目，或选择图片并点击“识别并填入”，核对识别结果。
 2. 填写自己的真实答案或解题过程，点击“AI 分析错因”。
@@ -42,7 +48,14 @@ Prompt 版本和真实测试记录保存在 `prompts.js` 与 `evidence/` 中。
 安装 Node.js 后，在项目目录运行：
 
 ```bash
-node --test tests/ocr-client.test.cjs tests/analysis-client.test.cjs tests/practice-client.test.cjs
+node --test tests/ocr-client.test.cjs tests/analysis-client.test.cjs tests/practice-client.test.cjs tests/workflow.test.cjs
 ```
 
 这些检查使用模拟响应，不消耗 API 额度。真实模型回答、失败样例和改进依据见 `evidence/day5_prompt_iterations.txt` 与 `evidence/day5_prompt_results.json`。
+
+## Day6 联调说明
+
+`workflow.js` 提供 `NotebookWorkflow.createProcessor(...).processMistake(...)`，由 `app.js` 接入现有 OCR、错因分析、变式练习与保存方法。
+三个 AI 功能阶段通常对应四次 HTTP 请求：OCR 一次、分析一次，变式练习含生成和独立核题两次。仅输入文字时跳过 OCR；使用已有有效结果时减少相应调用。
+网络连接错误会自动重试一次，超时或仍然失败会显示友好提示，允许从失败的功能阶段继续。认证或额度问题不会自动反复请求。
+`tests/workflow.test.cjs` 覆盖识别/分析/练习/保存中断、缓存失效、核对暂停和并发防重复等情况。

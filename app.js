@@ -1,6 +1,6 @@
 /* ============================================
    AI 智能错题本 - 交互逻辑
-   Day 5：在错因分析之后生成、查看和保存对应的变式练习
+   Day 6：整合识别、分析、练习与保存，并支持失败后继续
    ============================================ */
 
 // 存储用的键名（相当于抽屉的标签）
@@ -35,6 +35,12 @@ document.addEventListener('DOMContentLoaded', () => {
   const practicePanel = document.getElementById('practicePanel');
   const practiceStatus = document.getElementById('practiceStatus');
   const practiceResult = document.getElementById('practiceResult');
+  const processBtn = document.getElementById('processBtn');
+  const retryWorkflowBtn = document.getElementById('retryWorkflowBtn');
+  const confirmReviewBtn = document.getElementById('confirmReviewBtn');
+  const workflowStatus = document.getElementById('workflowStatus');
+  const workflowLog = document.getElementById('workflowLog');
+  const stepLabels = {ocr:'识别题目',analysis:'错因分析',practice:'变式练习',save:'本地保存'};
   const verdictLabels = {incorrect:'作答存在问题',correct:'作答正确',insufficient:'信息不足，需要补充'};
   let selectedImage = null;
   let busy = false;
@@ -45,21 +51,31 @@ document.addEventListener('DOMContentLoaded', () => {
   let currentPractice = null;
   let practiceDirty = false;
   let baselineSignature = inputSignature();
+  let workflowReviewPending = false;
+  const processor = window.NotebookWorkflow && window.NotebookWorkflow.createProcessor({
+    recognizeImage:(...args)=>window.NotebookAI.recognizeImage(...args),
+    analyzeError:(...args)=>window.NotebookAI.analyzeError(...args),
+    generatePractice:(...args)=>window.NotebookAI.generatePractice(...args),
+    onOCR:applyOCR,
+    onAnalysis:applyAnalysis,
+    onPractice:applyPractice,
+    onStep:renderWorkflowStep,
+    save:()=>persistCurrentRecord(true)
+  });
 
   // 页面一打开，先把已保存的错题显示出来
   try { renderList(); }
   catch { showToast('已有数据读取失败，请先保留浏览器数据并联系维护者。', 'error'); }
 
-  // 点击"保存错题"按钮
-  saveBtn.addEventListener('click', () => {
+  // 手动保存和全流程共用同一份存储逻辑。
+  function persistCurrentRecord(keepOpen = false) {
     const subject = subjectInput.value;
     const question = questionInput.value.trim();
 
     // _check：题目不能为空
     if (!question) {
-      showToast('请先输入题目内容');
       questionInput.focus();
-      return;
+      throw new Error('请先输入题目内容');
     }
 
     try {
@@ -70,8 +86,10 @@ document.addEventListener('DOMContentLoaded', () => {
       let errorAnalysis = currentAnalysis && analysisSignature === inputSignature() ? currentAnalysis : null;
       const practiceSet = currentPractice && currentPractice.sourceSignature === practiceSourceSignature() ? currentPractice : null;
       const fields = {subject,question,knowledgePoint:input.knowledgePoint,studentAnswer:input.studentAnswer,errorAnalysis,practiceSet,updatedAt:new Date().toISOString()};
+      let recordId = editingId;
       if (editingId === null) {
-        mistakes.unshift({id:Date.now(),...fields,time:new Date().toLocaleString('zh-CN')});
+        recordId = Date.now();
+        mistakes.unshift({id:recordId,...fields,time:new Date().toLocaleString('zh-CN')});
       } else {
         const index = mistakes.findIndex(item => item.id === editingId);
         if (index < 0) throw new Error('原记录已不存在');
@@ -87,13 +105,25 @@ document.addEventListener('DOMContentLoaded', () => {
 
       // 存回 localStorage
       saveMistakes(mistakes);
+      // 写入成功即记住记录 ID，后续界面刷新失败再重试也不会重复新增。
+      editingId = recordId;
 
       // 刷新列表 + 提示
       renderList();
-      resetForm();
-      showToast('保存成功！');
-    } catch { showToast('保存失败，请检查浏览器存储是否可用或空间是否充足。', 'error'); }
+      if (keepOpen) {
+        analysisDirty=false;practiceDirty=false;baselineSignature=inputSignature();
+        cancelEditBtn.hidden=false;editingHint.hidden=false;saveBtn.textContent='💾 保存修改';
+      } else resetForm();
+      return {id:recordId,...fields};
+    } catch { throw new Error('保存失败，请检查浏览器存储是否可用或空间是否充足。输入与结果已保留。'); }
+  }
+  saveBtn.addEventListener('click', () => {
+    try { persistCurrentRecord();showToast('保存成功！'); }
+    catch(error) { showToast(error.message,'error'); }
   });
+  processBtn.addEventListener('click',()=>processMistake());
+  retryWorkflowBtn.addEventListener('click',()=>processMistake());
+  confirmReviewBtn.addEventListener('click',()=>processMistake(true));
 
   for (const field of [questionInput, knowledgeInput, studentAnswerInput]) {
     field.addEventListener('input', () => invalidateAnalysis('输入已修改，请重新分析后保存。'));
@@ -115,13 +145,7 @@ document.addEventListener('DOMContentLoaded', () => {
       if (!window.NotebookAI || !window.NotebookAI.analyzeError) throw new Error('分析组件加载不完整，请刷新后重试。');
       const result = await window.NotebookAI.analyzeError(input);
       if (requestedSignature !== inputSignature()) throw new Error('输入已经变化，请重新分析。');
-      invalidatePractice('分析已更新，请重新生成对应的练习题。');
-      currentAnalysis = result;
-      analysisSignature = requestedSignature;
-      analysisDirty = true;
-      renderAnalysis(result);
-      setAnalysisStatus(result.verdict === 'insufficient' ? '信息不足，请先补充条件；本次不会给出确定解法。' : '分析完成，请核对后保存。',result.verdict === 'insufficient' ? 'warning' : 'success');
-      setPracticeStatus(result.verdict === 'insufficient' ? '原题信息不足，先补充条件并重新分析，再生成练习。' : '分析已完成，可以生成三道对应的练习。',result.verdict === 'insufficient' ? 'warning' : 'info');
+      applyAnalysis(result);
       analysisPanel.scrollIntoView({behavior:'smooth',block:'start'});
     } catch (error) {
       setAnalysisStatus(error.message + (currentAnalysis ? '\n原来的分析结果仍然保留。' : ''),'error');
@@ -139,10 +163,7 @@ document.addEventListener('DOMContentLoaded', () => {
       const result = await window.NotebookAI.generatePractice({...analysisInput(),errorAnalysis:currentAnalysis});
       if (requestedSignature !== practiceSourceSignature()) throw new Error('原题或分析已经变化，请重新生成。');
       if (result.status === 'insufficient') throw new Error('暂不能生成：' + result.message);
-      currentPractice = {...result,sourceSignature:requestedSignature,generatedAt:new Date().toISOString()};
-      practiceDirty = true;
-      renderPractice(currentPractice);
-      setPracticeStatus('三道练习已生成。先做题，再展开参考答案；核对后保存。','success');
+      applyPractice({...result,sourceSignature:requestedSignature,generatedAt:new Date().toISOString()});
       practicePanel.scrollIntoView({behavior:'smooth',block:'start'});
     } catch (error) {
       setPracticeStatus(error.message + (currentPractice ? '\n原来的一组练习仍然保留。' : ''),'error');
@@ -154,6 +175,9 @@ document.addEventListener('DOMContentLoaded', () => {
     const file = imageInput.files[0];
     if (!file) return;
     selectedImage = null;
+    if (processor) processor.resetRecognition();
+    workflowReviewPending=false;
+    resetWorkflowDisplay();
     preview.replaceChildren();
     fileName.textContent = '';
     removeImageBtn.hidden = true;
@@ -176,6 +200,8 @@ document.addEventListener('DOMContentLoaded', () => {
 
   removeImageBtn.addEventListener('click', () => {
     selectedImage = null;
+    if (processor) processor.resetRecognition();
+    workflowReviewPending=false;
     imageInput.value = '';
     preview.replaceChildren();
     fileName.textContent = '';
@@ -192,16 +218,7 @@ document.addEventListener('DOMContentLoaded', () => {
       if (!window.NotebookAI) throw new Error('识别功能加载失败，请刷新页面后重试。');
       const subjects = Array.from(subjectInput.options, option => option.value);
       const result = await window.NotebookAI.recognizeImage(selectedImage, subjects);
-      // 只有完整识别成功后才填入，失败时保留原来的输入。
-      questionInput.value = result.question;
-      subjectInput.value = result.subject;
-      knowledgeInput.value = result.knowledgePoint;
-      invalidateAnalysis('题目已更新，请核对它和你的作答是否对应，再重新分析。');
-      const warning = result.uncertainParts.join('；');
-      setStatus(result.needsReview
-        ? `识别完成，有内容需要核对。${warning ? '\n' + warning : ''}\n请对照原图修改后保存。`
-        : '识别完成，已填入题目、科目和知识点。请对照原图核对后保存。',
-      result.needsReview ? 'warning' : 'success');
+      applyOCR(result);
     } catch (error) { setStatus(error.message, 'error'); }
     finally { setBusy(false); }
   });
@@ -257,6 +274,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
   // 删除前由使用者确认，继续编辑时保持同一条记录。
   window.deleteMistake = function(id) {
+    if (busy) return;
     if (!confirm('确定要删除这道错题吗？')) return;
     try {
       const mistakes = loadMistakes().filter(item => item.id !== id);
@@ -302,6 +320,10 @@ document.addEventListener('DOMContentLoaded', () => {
     analyzeBtn.disabled = value;
     cancelEditBtn.disabled = value;
     saveBtn.disabled = value;
+    processBtn.disabled = value || !processor;
+    retryWorkflowBtn.disabled = value;
+    confirmReviewBtn.disabled = value;
+    processBtn.textContent = value && task === 'workflow' ? '处理中，请稍候…' : '🚀 一键完成并保存';
     generateBtn.disabled = value || !canGeneratePractice();
     recognizeBtn.textContent = value && task === 'ocr' ? '识别中…' : value ? '处理中…' : '识别并填入';
     analyzeBtn.textContent = value && task === 'analysis' ? '分析中…' : '🤖 AI 分析错因';
@@ -309,6 +331,7 @@ document.addEventListener('DOMContentLoaded', () => {
     list.querySelectorAll('button').forEach(button => { button.disabled = value; });
     document.getElementById('uploadZone').setAttribute('aria-busy', String(value));
     practicePanel.setAttribute('aria-busy', String(value && task === 'practice'));
+    document.getElementById('workflowPanel').setAttribute('aria-busy',String(value && task === 'workflow'));
   }
 
   function analysisInput() {
@@ -318,6 +341,7 @@ document.addEventListener('DOMContentLoaded', () => {
   function hasUnsavedChanges() { return inputSignature() !== baselineSignature || analysisDirty || practiceDirty || selectedImage !== null; }
   function setAnalysisStatus(message, state = 'info') { analysisStatus.textContent = message; analysisStatus.dataset.state = state; }
   function invalidateAnalysis(message) {
+    if (!busy) resetWorkflowDisplay('内容已修改，将根据当前题目与作答重新处理。');
     invalidatePractice('题目或作答已修改，请重新分析并生成练习。');
     if (!currentAnalysis) return;
     currentAnalysis = null;
@@ -328,6 +352,8 @@ document.addEventListener('DOMContentLoaded', () => {
     setAnalysisStatus(message,'warning');
   }
   function clearImage() {
+    if (processor) processor.resetRecognition();
+    workflowReviewPending=false;
     selectedImage = null;
     imageInput.value = '';
     preview.replaceChildren();
@@ -355,6 +381,7 @@ document.addEventListener('DOMContentLoaded', () => {
     clearImage();
     baselineSignature = inputSignature();
     setBusy(false);
+    resetWorkflowDisplay();
   }
   function validSavedAnalysis(value) {
     return value && typeof value === 'object' && Object.hasOwn(verdictLabels,value.verdict)
@@ -422,10 +449,71 @@ document.addEventListener('DOMContentLoaded', () => {
     }
     practiceResult.hidden=false;
   }
+  function applyOCR(result) {
+    questionInput.value=result.question;
+    subjectInput.value=result.subject;
+    knowledgeInput.value=result.knowledgePoint;
+    invalidateAnalysis('题目已更新，请核对它和你的作答是否对应。');
+    if (processor) processor.rememberRecognition(selectedImage,result);
+    workflowReviewPending=Boolean(result.needsReview);
+    const warning=result.uncertainParts.join('；');
+    setStatus(result.needsReview ? `识别完成，有内容需要核对。${warning ? '\n'+warning : ''}` : '识别完成，已填入题目、科目和知识点。',result.needsReview ? 'warning' : 'success');
+  }
+  function applyAnalysis(result,meta={}) {
+    if (!meta.reused) invalidatePractice('分析已更新，请重新生成对应的练习题。');
+    currentAnalysis=result;analysisSignature=inputSignature();
+    analysisDirty=analysisDirty || !meta.reused;
+    renderAnalysis(result);
+    setAnalysisStatus(result.verdict === 'insufficient' ? '信息不足，请先补充条件；本次不会给出确定解法。' : '分析完成，请核对后保存。',result.verdict === 'insufficient' ? 'warning' : 'success');
+    setPracticeStatus(result.verdict === 'insufficient' ? '原题信息不足，先补充条件并重新分析，再生成练习。' : '分析已完成，可以生成三道对应的练习。',result.verdict === 'insufficient' ? 'warning' : 'info');
+  }
+  function applyPractice(result) {
+    currentPractice={...result,sourceSignature:practiceSourceSignature(),generatedAt:result.generatedAt || new Date().toISOString()};
+    practiceDirty=true;renderPractice(currentPractice);
+    setPracticeStatus('三道练习已生成。先做题，再展开参考答案；核对后保存。','success');
+  }
+  function resetWorkflowDisplay(message='可以逐步操作，也可以点击“一键完成并保存”。') {
+    for (const row of document.querySelectorAll('#workflowSteps [data-step]')) { row.dataset.state='pending';row.querySelector('span').textContent='待开始'; }
+    workflowStatus.textContent=message;workflowStatus.dataset.state='info';
+    workflowLog.replaceChildren();retryWorkflowBtn.hidden=true;confirmReviewBtn.hidden=!workflowReviewPending;
+  }
+  function renderWorkflowStep(event) {
+    if (event.step === 'ocr' && event.state === 'completed' && event.message === '已确认核对识别内容。') setStatus('已核对识别内容。','success');
+    const row=document.querySelector(`#workflowSteps [data-step="${event.step}"]`);
+    if (row) { row.dataset.state=event.state;row.querySelector('span').textContent=event.message; }
+    const li=document.createElement('li');
+    li.textContent=`${new Date().toLocaleTimeString('zh-CN')} · ${stepLabels[event.step] || '检查输入'}：${event.message}`;
+    workflowLog.appendChild(li);
+    while (workflowLog.childElementCount > 20) workflowLog.firstElementChild.remove();
+    workflowStatus.textContent=event.message;
+    workflowStatus.dataset.state=event.state === 'error' ? 'error' : event.state === 'paused' ? 'warning' : 'info';
+  }
+  async function processMistake(confirmReview=false) {
+    if (busy) return;
+    if (!processor || !window.NotebookAI) { workflowStatus.textContent='全流程组件加载失败，请保留输入并刷新后重试。';return; }
+    const request={input:analysisInput(),imageDataUrl:selectedImage,subjects:Array.from(subjectInput.options,option=>option.value),confirmReview,
+      analysis:currentAnalysis && analysisSignature === inputSignature() ? {sourceSignature:analysisSignature,result:currentAnalysis} : null,
+      practice:currentPractice && currentPractice.sourceSignature === practiceSourceSignature() ? currentPractice : null};
+    for (const row of document.querySelectorAll('#workflowSteps [data-step]')) { row.dataset.state='pending';row.querySelector('span').textContent='待开始'; }
+    retryWorkflowBtn.hidden=true;confirmReviewBtn.hidden=true;
+    setBusy(true,'workflow');
+    try {
+      const result=await processor.processMistake(request);
+      workflowReviewPending=Boolean(result.paused && result.step === 'ocr');
+      confirmReviewBtn.hidden=!workflowReviewPending;
+      retryWorkflowBtn.hidden=result.ok || !result.retryable;
+      workflowStatus.textContent=result.ok ? '已完成并保存。请核对分析与练习；刷新后可从列表重新打开。' : `${stepLabels[result.step] ? '在“'+stepLabels[result.step]+'”处暂停。' : ''}${result.message}`;
+      workflowStatus.dataset.state=result.ok ? 'success' : result.paused ? 'warning' : 'error';
+      if (result.step === 'validation') { if (!studentAnswerInput.value.trim()) studentAnswerInput.focus();else questionInput.focus(); }
+    } catch {
+      workflowStatus.textContent='流程暂未完成，输入与已有结果仍然保留，请从中断处继续。';workflowStatus.dataset.state='error';retryWorkflowBtn.hidden=false;
+    } finally { setBusy(false); }
+  }
   function openMistake(item) {
     if (busy) return;
     if (hasUnsavedChanges() && !confirm('当前输入尚未保存，确定打开另一条错题吗？')) return;
     clearImage();
+    resetWorkflowDisplay();
     editingId = item.id;
     const subject = item.subject || '其他';
     if (!Array.from(subjectInput.options, option => option.value).includes(subject)) {
