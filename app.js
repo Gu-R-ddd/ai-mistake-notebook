@@ -24,6 +24,8 @@ document.addEventListener('DOMContentLoaded', () => {
   const preview = document.getElementById('imagePreview');
   const fileName = document.getElementById('imageFileName');
   const ocrStatus = document.getElementById('ocrStatus');
+  const checkAiBtn = document.getElementById('checkAiBtn');
+  const aiConnectionStatus = document.getElementById('aiConnectionStatus');
   const studentAnswerInput = document.getElementById('studentAnswer');
   const analyzeBtn = document.getElementById('analyzeBtn');
   const cancelEditBtn = document.getElementById('cancelEditBtn');
@@ -48,6 +50,7 @@ document.addEventListener('DOMContentLoaded', () => {
   const stepLabels = {ocr:'识别题目',analysis:'错因分析',practice:'变式练习',save:'本地保存'};
   const verdictLabels = {incorrect:'作答存在问题',correct:'作答正确',insufficient:'信息不足，需要补充'};
   let selectedImage = null;
+  let savedImage = null;
   let busy = false;
   let editingId = null;
   let currentAnalysis = null;
@@ -79,6 +82,11 @@ document.addEventListener('DOMContentLoaded', () => {
   mistakeSearch.addEventListener('input', refreshFilteredList);
   subjectFilter.addEventListener('change', refreshFilteredList);
   knowledgeFilter.addEventListener('change', refreshFilteredList);
+  window.addEventListener('storage', event => {
+    if (event.storageArea === localStorage && (event.key === STORAGE_KEY || event.key === null)) {
+      refreshFilteredList();
+    }
+  });
   document.getElementById('clearFilters').addEventListener('click', () => {
     mistakeSearch.value = '';
     subjectFilter.value = '';
@@ -131,6 +139,7 @@ document.addEventListener('DOMContentLoaded', () => {
       renderList();
       if (keepOpen) {
         analysisDirty=false;practiceDirty=false;baselineSignature=inputSignature();
+        savedImage = selectedImage;
         cancelEditBtn.hidden=false;editingHint.hidden=false;saveBtn.textContent='💾 保存修改';
       } else resetForm();
       return {id:recordId,...fields};
@@ -143,6 +152,21 @@ document.addEventListener('DOMContentLoaded', () => {
   processBtn.addEventListener('click',()=>processMistake());
   retryWorkflowBtn.addEventListener('click',()=>processMistake());
   confirmReviewBtn.addEventListener('click',()=>processMistake(true));
+  checkAiBtn.addEventListener('click', async () => {
+    checkAiBtn.disabled = true;
+    aiConnectionStatus.hidden = false;
+    aiConnectionStatus.dataset.state = 'info';
+    aiConnectionStatus.textContent = '正在检查 AI 接入点…';
+    try {
+      if (!window.NotebookAI?.checkConnection) throw new Error('连接检查组件未加载，请确认试用包已完整解压。');
+      await window.NotebookAI.checkConnection();
+      aiConnectionStatus.dataset.state = 'success';
+      aiConnectionStatus.textContent = '当前能访问 AI 接入点。请重试识别，或点击“从中断处继续”。';
+    } catch (error) {
+      aiConnectionStatus.dataset.state = 'error';
+      aiConnectionStatus.textContent = error.message;
+    } finally { checkAiBtn.disabled = false; }
+  });
 
   for (const field of [questionInput, knowledgeInput, studentAnswerInput]) {
     field.addEventListener('input', () => invalidateAnalysis('输入已修改，请重新分析后保存。'));
@@ -395,7 +419,10 @@ document.addEventListener('DOMContentLoaded', () => {
     return {question:questionInput.value.trim(),studentAnswer:studentAnswerInput.value.trim(),subject:subjectInput.value,knowledgePoint:knowledgeInput.value.trim()};
   }
   function inputSignature() { return JSON.stringify(analysisInput()); }
-  function hasUnsavedChanges() { return inputSignature() !== baselineSignature || analysisDirty || practiceDirty || selectedImage !== null; }
+  function hasUnsavedChanges() {
+    const newImage = selectedImage !== null && selectedImage !== savedImage;
+    return inputSignature() !== baselineSignature || analysisDirty || practiceDirty || newImage;
+  }
   function setAnalysisStatus(message, state = 'info') { analysisStatus.textContent = message; analysisStatus.dataset.state = state; }
   function invalidateAnalysis(message) {
     if (!busy) resetWorkflowDisplay('内容已修改，将根据当前题目与作答重新处理。');
@@ -412,6 +439,7 @@ document.addEventListener('DOMContentLoaded', () => {
     if (processor) processor.resetRecognition();
     workflowReviewPending=false;
     selectedImage = null;
+    savedImage = null;
     imageInput.value = '';
     preview.replaceChildren();
     fileName.textContent = '';
@@ -553,6 +581,7 @@ document.addEventListener('DOMContentLoaded', () => {
       practice:currentPractice && currentPractice.sourceSignature === practiceSourceSignature() ? currentPractice : null};
     for (const row of document.querySelectorAll('#workflowSteps [data-step]')) { row.dataset.state='pending';row.querySelector('span').textContent='待开始'; }
     retryWorkflowBtn.hidden=true;confirmReviewBtn.hidden=true;
+    let validationField;
     setBusy(true,'workflow');
     try {
       const result=await processor.processMistake(request);
@@ -561,10 +590,15 @@ document.addEventListener('DOMContentLoaded', () => {
       retryWorkflowBtn.hidden=result.ok || !result.retryable;
       workflowStatus.textContent=result.ok ? '已完成并保存。请核对分析与练习；刷新后可从列表重新打开。' : `${stepLabels[result.step] ? '在“'+stepLabels[result.step]+'”处暂停。' : ''}${result.message}`;
       workflowStatus.dataset.state=result.ok ? 'success' : result.paused ? 'warning' : 'error';
-      if (result.step === 'validation') { if (!studentAnswerInput.value.trim()) studentAnswerInput.focus();else questionInput.focus(); }
+      if (result.step === 'validation') {
+        validationField = studentAnswerInput.value.trim() ? questionInput : studentAnswerInput;
+      }
     } catch {
       workflowStatus.textContent='流程暂未完成，输入与已有结果仍然保留，请从中断处继续。';workflowStatus.dataset.state='error';retryWorkflowBtn.hidden=false;
-    } finally { setBusy(false); }
+    } finally {
+      setBusy(false);
+      validationField?.focus();
+    }
   }
   function openMistake(item) {
     if (busy) return;

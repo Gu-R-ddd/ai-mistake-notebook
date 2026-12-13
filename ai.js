@@ -130,7 +130,7 @@
       return choice && choice.message && choice.message.content;
     } catch (error) {
       if (error.name === 'AbortError') throw new Error(`${task}超时，输入内容已保留，请稍后重试。`);
-      if (error instanceof TypeError) throw new Error('网络连接失败，请检查网络后重试。');
+      if (error instanceof TypeError) throw new Error('网络连接失败：浏览器没有收到 AI 服务响应。可点击“检查 AI 连接”再重试，已输入内容仍保留。');
       throw error;
     } finally { clearTimeout(timer); }
   }
@@ -205,5 +205,22 @@
     if (length < 70 || length > 130) throw new Error('学情评语长度不合适，请重新生成。');
     return {comment, promptVersion:global.NotebookPrompts.STUDY_COMMENT_VERSION};
   }
-  global.NotebookAI = Object.freeze({ recognizeImage, analyzeError, generatePractice, generateStudyComment });
+  async function checkConnection() {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 8000);
+    // OPTIONS 由 Worker 自身处理，只检查此浏览器的连接，不生成模型回答。
+    let response;
+    try {
+      response = await fetch(ENDPOINT, {
+        method: 'OPTIONS',
+        credentials: 'omit',
+        signal: controller.signal
+      });
+    } catch (error) {
+      const issue = error.name === 'AbortError' ? '连接超时' : '浏览器无法连接';
+      throw new Error(`AI 接入点${issue}。保持页面打开，换一条网络后再试。`);
+    } finally { clearTimeout(timer); }
+    if (!response.ok) throw new Error(`AI 接入点返回 HTTP ${response.status}，请将状态码反馈给项目组。`);
+  }
+  global.NotebookAI = Object.freeze({ recognizeImage, analyzeError, generatePractice, generateStudyComment, checkConnection });
 })(window);
