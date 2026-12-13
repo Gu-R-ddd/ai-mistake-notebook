@@ -40,6 +40,11 @@ document.addEventListener('DOMContentLoaded', () => {
   const confirmReviewBtn = document.getElementById('confirmReviewBtn');
   const workflowStatus = document.getElementById('workflowStatus');
   const workflowLog = document.getElementById('workflowLog');
+  const mistakeSearch = document.getElementById('mistakeSearch');
+  const subjectFilter = document.getElementById('subjectFilter');
+  const knowledgeFilter = document.getElementById('knowledgeFilter');
+  const notebookStats = window.NotebookStats;
+  const statsPanel = notebookStats.createPanel(document, summary => window.NotebookAI.generateStudyComment(summary));
   const stepLabels = {ocr:'识别题目',analysis:'错因分析',practice:'变式练习',save:'本地保存'};
   const verdictLabels = {incorrect:'作答存在问题',correct:'作答正确',insufficient:'信息不足，需要补充'};
   let selectedImage = null;
@@ -66,6 +71,20 @@ document.addEventListener('DOMContentLoaded', () => {
   // 页面一打开，先把已保存的错题显示出来
   try { renderList(); }
   catch { showToast('已有数据读取失败，请先保留浏览器数据并联系维护者。', 'error'); }
+
+  function refreshFilteredList() {
+    try { renderList(); }
+    catch { showToast('读取错题失败，请检查浏览器存储。', 'error'); }
+  }
+  mistakeSearch.addEventListener('input', refreshFilteredList);
+  subjectFilter.addEventListener('change', refreshFilteredList);
+  knowledgeFilter.addEventListener('change', refreshFilteredList);
+  document.getElementById('clearFilters').addEventListener('click', () => {
+    mistakeSearch.value = '';
+    subjectFilter.value = '';
+    knowledgeFilter.value = '';
+    refreshFilteredList();
+  });
 
   // 手动保存和全流程共用同一份存储逻辑。
   function persistCurrentRecord(keepOpen = false) {
@@ -240,23 +259,36 @@ document.addEventListener('DOMContentLoaded', () => {
   // 把错题渲染到页面上
   function renderList() {
     const mistakes = loadMistakes();
-
-    // 更新数量
-    count.textContent = `共 ${mistakes.length} 道`;
-
-    // 空状态显示/隐藏
-    empty.style.display = mistakes.length === 0 ? 'block' : 'none';
+    const subjectOf = item => item.subject || '其他';
+    updateFilterOptions(subjectFilter, mistakes.map(subjectOf));
+    updateFilterOptions(knowledgeFilter, mistakes.map(notebookStats.knowledgeOf));
+    const query = mistakeSearch.value.trim().normalize('NFKC').toLowerCase();
+    const filtered = mistakes.filter(item => {
+      const subject = subjectOf(item);
+      const knowledge = notebookStats.knowledgeOf(item);
+      if (subjectFilter.value && subjectFilter.value !== subject) return false;
+      if (knowledgeFilter.value && knowledgeFilter.value !== knowledge) return false;
+      return !query || [item.question, item.studentAnswer, subject, knowledge].some(value =>
+        String(value ?? '').normalize('NFKC').toLowerCase().includes(query));
+    });
+    count.textContent = query || subjectFilter.value || knowledgeFilter.value
+      ? `显示 ${filtered.length} / ${mistakes.length} 道`
+      : `共 ${mistakes.length} 道`;
+    empty.style.display = filtered.length ? 'none' : 'block';
+    empty.querySelector('p').textContent = mistakes.length ? '没有符合条件的错题。' : '还没有错题，先在上面录入一道吧～';
 
     // 清空列表
     list.innerHTML = '';
 
     // 逐条生成错题卡片
-    mistakes.forEach(item => {
+    filtered.forEach(item => {
       const div = document.createElement('div');
       div.className = 'list-item';
+      div.dataset.id = String(item.id);
       div.innerHTML = `
         <div class="item-meta">
           <span class="subject-tag">${escapeHtml(item.subject || '其他')}</span>
+          <span class="mastery-tag${item.mastered === true ? ' is-mastered' : ''}">${item.mastered === true ? '已掌握' : '待复习'}</span>
           <span class="time">${escapeHtml(item.time || '')}</span>
         </div>
         ${item.knowledgePoint ? `<div class="knowledge-tag">知识点：${escapeHtml(item.knowledgePoint)}</div>` : ''}
@@ -264,12 +296,37 @@ document.addEventListener('DOMContentLoaded', () => {
         ${item.studentAnswer ? `<details class="student-answer"><summary>我的作答</summary><p>${escapeHtml(item.studentAnswer)}</p></details>` : ''}
         ${item.errorAnalysis ? `<p class="saved-analysis">已保存分析${verdictLabels[item.errorAnalysis.verdict] ? '：' + verdictLabels[item.errorAnalysis.verdict] : ''}</p>` : ''}
         ${item.practiceSet && Array.isArray(item.practiceSet.questions) && item.practiceSet.questions.length === 3 ? '<p class="saved-practice">已保存练习：3 道</p>' : ''}
-        <div class="list-actions"><button class="view-btn" type="button">查看 / 继续编辑</button><button class="delete-btn" type="button">🗑 删除</button></div>
+        <div class="list-actions"><button class="view-btn" type="button">查看 / 继续编辑</button><button class="mastery-btn" type="button">${item.mastered === true ? '移回待复习' : '标记已掌握'}</button><button class="delete-btn" type="button">🗑 删除</button></div>
       `;
       div.querySelector('.view-btn').addEventListener('click', () => openMistake(item));
       div.querySelector('.delete-btn').addEventListener('click', () => window.deleteMistake(item.id));
+      div.querySelector('.mastery-btn').addEventListener('click', () => toggleMastered(item.id));
+      if (busy) div.querySelectorAll('button').forEach(button => { button.disabled = true; });
       list.appendChild(div);
     });
+    statsPanel.render(mistakes);
+  }
+
+  function updateFilterOptions(select, values) {
+    const previous = select.value;
+    const sorted = [...new Set(values)].sort((a,b) => a.localeCompare(b,'zh-CN'));
+    select.replaceChildren(select.options[0], ...sorted.map(value => new Option(value, value)));
+    select.value = sorted.includes(previous) ? previous : '';
+  }
+
+  function toggleMastered(id) {
+    if (busy) return;
+    try {
+      const mistakes = loadMistakes();
+      const item = mistakes.find(record => record.id === id);
+      if (!item) throw new Error('找不到原记录');
+      item.mastered = item.mastered !== true;
+      saveMistakes(mistakes);
+      renderList();
+      showToast(item.mastered ? '已标记为掌握' : '已移回待复习');
+      const row = [...list.children].find(card => card.dataset.id === String(id));
+      row?.querySelector('.mastery-btn')?.focus();
+    } catch { showToast('更新掌握状态失败，请重试。', 'error'); }
   }
 
   // 删除前由使用者确认，继续编辑时保持同一条记录。

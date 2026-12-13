@@ -19,6 +19,11 @@
     </div>
   </header>
 
+  <nav class="notebook-nav" aria-label="错题本导航">
+    <a href="#mistakesHeading">管理错题</a>
+    <a href="#statsHeading">学习统计</a>
+  </nav>
+
   <!-- 录入区（Day 2 核心） -->
   <section class="card input-card">
     <h2>➕ 录入与分析错题</h2>
@@ -117,14 +122,48 @@
   </section>
 
   <!-- 错题列表区（Day 2 核心） -->
-  <section class="card">
+  <section class="card" aria-labelledby="mistakesHeading">
     <div class="list-header">
-      <h2>📋 我的错题</h2>
-      <span class="count" id="count">共 0 道</span>
+      <h2 id="mistakesHeading">📋 我的错题</h2>
+      <span class="count" id="count" role="status">共 0 道</span>
+    </div>
+    <div class="mistake-filters">
+      <div class="mistake-search">
+        <label for="mistakeSearch">搜索错题</label>
+        <input id="mistakeSearch" type="search" placeholder="搜索题目、作答或知识点" autocomplete="off">
+      </div>
+      <div><label for="subjectFilter">按科目筛选</label><select id="subjectFilter"><option value="">全部科目</option></select></div>
+      <div><label for="knowledgeFilter">按知识点筛选</label><select id="knowledgeFilter"><option value="">全部知识点</option></select></div>
+      <button class="btn btn-outline" type="button" id="clearFilters">清除筛选</button>
     </div>
     <div id="list" class="list"></div>
     <div id="empty" class="empty">
       <p>还没有错题，先在上面录入一道吧～</p>
+    </div>
+  </section>
+
+  <section class="card" id="statsPanel" aria-labelledby="statsHeading">
+    <h2 id="statsHeading">学习统计</h2>
+    <dl class="stats-totals">
+      <div><dt>全部错题</dt><dd id="totalMistakes">0</dd></div>
+      <div><dt>待复习</dt><dd id="pendingMistakes">0</dd></div>
+      <div><dt>已掌握</dt><dd id="masteredMistakes">0</dd></div>
+    </dl>
+    <h3>按知识点统计待复习错题</h3>
+    <p id="statsEmpty" class="form-hint">保存错题后，这里会显示学习统计。</p>
+    <div id="chartScroller" class="chart-scroller" hidden>
+      <div id="chartArea" class="chart-area"><canvas id="knowledgeChart" role="img" aria-label="各知识点待复习错题数柱状图"></canvas></div>
+    </div>
+    <p id="chartUnavailable" class="form-hint" hidden>图表暂时无法加载，可以查看统计明细。</p>
+    <details id="statsDetails" class="stats-details" hidden>
+      <summary>查看统计明细</summary>
+      <table><thead><tr><th scope="col">知识点</th><th scope="col">待复习</th><th scope="col">已掌握</th></tr></thead><tbody id="statsRows"></tbody></table>
+    </details>
+    <div class="stats-comment">
+      <button type="button" id="commentBtn" class="btn btn-analysis" disabled>生成学情评语</button>
+      <p class="form-hint">根据各知识点的题数和掌握状态，生成约 100 字的复习建议。</p>
+      <p id="commentStatus" class="analysis-status" role="status"></p>
+      <p id="studyComment" class="study-comment" hidden></p>
     </div>
   </section>
 
@@ -133,6 +172,8 @@
 <script src="prompts.js"></script>
 <script src="ai.js"></script>
 <script src="workflow.js"></script>
+<script src="vendor/chart.umd.js"></script>
+<script src="stats.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

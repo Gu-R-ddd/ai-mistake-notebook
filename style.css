@@ -353,3 +353,32 @@ textarea:focus {
 .workflow-log { padding-left: 18px; margin-top: 8px; color: #64748b; font-size: 12px; max-height: 150px; overflow-y: auto; overflow-wrap: anywhere; }
 .workflow-log li { margin-bottom: 5px; }
 @media (max-width: 600px) { .workflow-steps { grid-template-columns: repeat(2,minmax(0,1fr)); } .workflow-panel { padding: 14px; } }
+/* Day 7 错题管理与统计 */
+.notebook-nav { display: flex; gap: 16px; margin: -12px 4px 20px; }
+.notebook-nav a { color: #1d4ed8; font-weight: 600; font-size: 14px; }
+.mistake-filters { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)) auto; align-items: end; gap: 12px; margin-bottom: 16px; }
+.mistake-filters label { margin-top: 0; }
+.mistake-search { grid-column: 1 / -1; }
+.mistake-search input { width: 100%; padding: 12px 14px; border: 1px solid #d1d5db; border-radius: 8px; font: inherit; font-size: 14px; }
+.mastery-tag { color: #475569; font-size: 13px; }
+.mastery-tag.is-mastered { color: #047857; font-weight: 600; }
+.mastery-btn { padding: 6px 10px; border: 1px solid #cbd5e1; border-radius: 8px; background: #fff; color: #334155; font: inherit; font-size: 13px; cursor: pointer; }
+.stats-totals { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 10px; margin-bottom: 22px; }
+.stats-totals div { border: 1px solid #dbe7fb; background: #eff6ff; border-radius: 10px; padding: 12px; }
+.stats-totals dt { color: #475569; font-size: 13px; }
+.stats-totals dd { color: #1e40af; font-size: 24px; font-weight: 700; }
+#statsPanel h3 { font-size: 15px; margin-bottom: 8px; }
+.chart-scroller { max-height: 440px; overflow-y: auto; margin: 8px 0 14px; }
+.chart-area { position: relative; width: 100%; }
+.stats-details { color: #334155; font-size: 14px; }
+.stats-details summary { cursor: pointer; }
+.stats-details table { width: 100%; border-collapse: collapse; margin-top: 8px; table-layout: fixed; text-align: left; }
+.stats-details th, .stats-details td { border-bottom: 1px solid #e2e8f0; padding: 6px 8px; overflow-wrap: anywhere; }
+.stats-details th:first-child { width: 60%; }
+.stats-comment { border-top: 1px solid #e2e8f0; margin-top: 18px; padding-top: 16px; }
+.study-comment { margin-top: 8px; padding: 12px 14px; border-radius: 8px; background: #f1f5f9; overflow-wrap: anywhere; }
+@media (max-width: 540px) {
+  .mistake-filters { grid-template-columns: repeat(2,minmax(0,1fr)); gap: 10px; }
+  .mistake-filters #clearFilters { grid-column: 1 / -1; }
+  .stats-totals div { padding: 8px; }
+}

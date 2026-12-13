@@ -178,5 +178,32 @@
     const reviewedContent=await requestContent([{role:'user',content:global.NotebookPrompts.buildPracticeReviewPrompt(input,draft)}],options,'练习核对',4000);
     return {...normalizePractice(reviewedContent,input.question),promptVersion:global.NotebookPrompts.PRACTICE_VERSION,reviewPromptVersion:global.NotebookPrompts.PRACTICE_REVIEW_VERSION};
   }
-  global.NotebookAI = Object.freeze({ recognizeImage, analyzeError, generatePractice });
+  async function generateStudyComment(summary, options = {}) {
+    const isCount = value => Number.isSafeInteger(value) && value >= 0;
+    if (!summary || !isCount(summary.total) || !summary.total || !isCount(summary.pending)
+      || !isCount(summary.mastered) || !Array.isArray(summary.rows)) throw new Error('请先保存错题，再生成学情评语。');
+    const tagged = summary.rows.filter(row => row.labelled);
+    const unlabelled = summary.rows.find(row => !row.labelled);
+    const data = {
+      total: summary.total,
+      pending: summary.pending,
+      mastered: summary.mastered,
+      knowledgePointCount: tagged.length,
+      unlabelledPending: unlabelled?.pending ?? 0,
+      rows: tagged.slice(0, 20).map(row => ({
+        knowledgePoint: String(row.knowledgePoint).slice(0, 160),
+        pending: row.pending,
+        mastered: row.mastered
+      }))
+    };
+    const prompt = global.NotebookPrompts.buildStudyCommentPrompt(data);
+    const content = await requestContent([{role:'user', content:prompt}], options, '学情评语生成', 1600);
+    let comment;
+    try { comment = JSON.parse(content.trim().replace(/^\x60\x60\x60(?:json)?\s*/i,'').replace(/\s*\x60\x60\x60$/,'')).comment.trim(); }
+    catch { throw new Error('学情评语格式异常，请重试。'); }
+    const length = Array.from(comment.replace(/\s/g, '')).length;
+    if (length < 70 || length > 130) throw new Error('学情评语长度不合适，请重新生成。');
+    return {comment, promptVersion:global.NotebookPrompts.STUDY_COMMENT_VERSION};
+  }
+  global.NotebookAI = Object.freeze({ recognizeImage, analyzeError, generatePractice, generateStudyComment });
 })(window);
