@@ -81,3 +81,23 @@ test('非支持图片不会发起 API 请求', async () => {
   await assert.rejects(ai.recognizeImage('data:image/svg+xml;base64,AA==',subjects),/请先选择/);
   assert.equal(called,false);
 });
+
+test('逐行转录作答，保留错误步骤、空行和看不清的标记', async () => {
+  const lines = ['3(y+4)=21', '  3y+4=21', '', '3y=【看不清】', 'y=17/3'];
+  const ai = client(async (url, init) => {
+    const body = JSON.parse(init.body);
+    const [prompt, image] = body.messages[0].content;
+    assert.match(prompt.text, /看得清的错误步骤和错误答案也要照抄/);
+    assert.match(prompt.text, /【看不清】/);
+    assert.equal(image.image_url.url, photo);
+    return response(JSON.stringify({lines}));
+  });
+  assert.equal(await ai.recognizeAnswerImage(photo), lines.join('\n'));
+});
+
+test('完全看不清的作答和格式错误的结果不可用于替换作答', async () => {
+  const unreadable = client(async () => response(JSON.stringify({lines:['【看不清】', '']})));
+  await assert.rejects(unreadable.recognizeAnswerImage(photo), /没有识别到可读的作答/);
+  const invalid = client(async () => response(JSON.stringify({lines:[12]})));
+  await assert.rejects(invalid.recognizeAnswerImage(photo), /格式异常/);
+});

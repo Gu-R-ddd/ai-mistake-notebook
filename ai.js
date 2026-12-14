@@ -135,18 +135,40 @@
     } finally { clearTimeout(timer); }
   }
 
-  async function recognizeImage(imageDataUrl, subjects, options = {}) {
+  function requestImageContent(imageDataUrl, prompt, options, task, maxTokens) {
     if (typeof imageDataUrl !== 'string' || !/^data:image\/(?:jpeg|png|webp);base64,/i.test(imageDataUrl)) {
       throw new Error('请先选择一张 JPG、PNG 或 WebP 图片。');
     }
+    return requestContent([{role:'user',content:[
+      {type:'text',text:prompt},
+      {type:'image_url',image_url:{url:imageDataUrl}}
+    ]}],options,task,maxTokens);
+  }
+
+  async function recognizeImage(imageDataUrl, subjects, options = {}) {
     if (!global.NotebookPrompts || typeof global.NotebookPrompts.buildOCRPrompt !== 'function') {
       throw new Error('识别组件加载不完整，请刷新页面后重试。');
     }
-    const content=await requestContent([{role:'user',content:[
-      {type:'text',text:global.NotebookPrompts.buildOCRPrompt(subjects)},
-      {type:'image_url',image_url:{url:imageDataUrl}}
-    ]}],options);
+    const content = await requestImageContent(imageDataUrl, global.NotebookPrompts.buildOCRPrompt(subjects), options);
     return normalizeResult(content,subjects);
+  }
+
+  async function recognizeAnswerImage(imageDataUrl, options = {}) {
+    const prompts = global.NotebookPrompts;
+    if (!prompts?.buildAnswerOCRPrompt) throw new Error('作答识别组件加载不完整，请刷新页面后重试。');
+    const content = await requestImageContent(imageDataUrl, prompts.buildAnswerOCRPrompt(), options, '作答识别', 4000);
+    let lines;
+    try { lines = JSON.parse(content.trim().replace(/^\x60\x60\x60(?:json)?\s*/i, '').replace(/\s*\x60\x60\x60$/, '')).lines; }
+    catch { throw new Error('作答识别结果格式异常，请重试。'); }
+    if (!Array.isArray(lines) || lines.some(line => typeof line !== 'string')) {
+      throw new Error('作答识别结果格式异常，请重试。');
+    }
+    const transcription = lines.join('\n');
+    if (!transcription.replaceAll(prompts.ANSWER_OCR_MARKER, '').trim()) {
+      throw new Error('没有识别到可读的作答，请裁剪作答区域或换一张清晰图片。');
+    }
+    if (transcription.length > 8000) throw new Error('识别内容过长，请只保留这一题的作答照片。');
+    return transcription;
   }
 
   async function analyzeError(input, options = {}) {
@@ -222,5 +244,5 @@
     } finally { clearTimeout(timer); }
     if (!response.ok) throw new Error(`AI 接入点返回 HTTP ${response.status}，请将状态码反馈给项目组。`);
   }
-  global.NotebookAI = Object.freeze({ recognizeImage, analyzeError, generatePractice, generateStudyComment, checkConnection });
+  global.NotebookAI = Object.freeze({ recognizeImage, recognizeAnswerImage, analyzeError, generatePractice, generateStudyComment, checkConnection });
 })(window);

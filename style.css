@@ -293,6 +293,9 @@ textarea:focus {
 .btn-analysis { background: #0f766e; color: white; }
 .btn-analysis:hover { background: #115e59; }
 .form-hint { color: #64748b; font-size: 12px; margin-top: 8px; }
+.answer-heading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; margin: 16px 0 8px; }
+.answer-heading label { margin: 0; }
+.answer-heading .btn { flex: none; min-width: 0; padding: 10px 14px; font-size: 14px; }
 .editing-hint { color: #1d4ed8; background: #eff6ff; padding: 10px 12px; border-radius: 8px; font-size: 13px; margin-top: 12px; }
 .analysis-status { color: #64748b; font-size: 14px; white-space: pre-wrap; }
 .analysis-status[data-state="error"] { color: #b91c1c; }

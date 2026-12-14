@@ -67,8 +67,14 @@
       <p id="aiConnectionStatus" class="analysis-status" role="status" hidden></p>
     </div>
 
-    <label for="studentAnswer">我的答案 / 解题过程</label>
+    <div class="answer-heading">
+      <label for="studentAnswer">我的答案 / 解题过程</label>
+      <button type="button" id="chooseAnswerImageBtn" class="btn btn-outline" aria-describedby="answerPhotoHint">📷 识别作答照片</button>
+      <input type="file" id="answerImageInput" accept="image/jpeg,image/png,image/webp" hidden>
+    </div>
     <textarea id="studentAnswer" placeholder="请保留你实际的作答过程。例如：2(x+3)=10，我去括号得到 2x+3=10，所以 x=3.5。"></textarea>
+    <p id="answerPhotoHint" class="form-hint">可选单张 JPG、PNG 或 WebP（最多 10 MB），选图后会发送给 AI 转录。</p>
+    <p id="answerOcrStatus" class="ocr-status" role="status" hidden></p>
     <p class="form-hint">分析根据上面的题目文字和作答进行；图形题请补全关键条件。过程越完整，越容易定位错误，也可以先只保存题目。</p>
     <p id="editingHint" class="editing-hint" hidden>正在编辑已保存的错题，保存会更新原记录。</p>
     <div class="button-row">

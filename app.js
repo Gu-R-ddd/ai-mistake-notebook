@@ -27,6 +27,11 @@ document.addEventListener('DOMContentLoaded', () => {
   const checkAiBtn = document.getElementById('checkAiBtn');
   const aiConnectionStatus = document.getElementById('aiConnectionStatus');
   const studentAnswerInput = document.getElementById('studentAnswer');
+  const answerImageInput = document.getElementById('answerImageInput');
+  const chooseAnswerImageBtn = document.getElementById('chooseAnswerImageBtn');
+  const answerOcrStatus = document.getElementById('answerOcrStatus');
+  const answerOcrMarker = window.NotebookPrompts?.ANSWER_OCR_MARKER || '【看不清】';
+  const answerReviewMessage = '请对照照片，把作答里的“' + answerOcrMarker + '”替换成原文后再分析。';
   const analyzeBtn = document.getElementById('analyzeBtn');
   const cancelEditBtn = document.getElementById('cancelEditBtn');
   const editingHint = document.getElementById('editingHint');
@@ -171,13 +176,16 @@ document.addEventListener('DOMContentLoaded', () => {
   for (const field of [questionInput, knowledgeInput, studentAnswerInput]) {
     field.addEventListener('input', () => invalidateAnalysis('输入已修改，请重新分析后保存。'));
   }
+  studentAnswerInput.addEventListener('input', () => {
+    if (!studentAnswerInput.value.includes(answerOcrMarker)) setAnswerOcrStatus('');
+  });
   subjectInput.addEventListener('change', () => invalidateAnalysis('科目已修改，请重新分析后保存。'));
   cancelEditBtn.addEventListener('click', () => {
     if (hasUnsavedChanges() && !confirm('当前修改尚未保存，确定返回新建吗？')) return;
     resetForm();
   });
   analyzeBtn.addEventListener('click', async () => {
-    if (busy) return;
+    if (busy || focusUnclearAnswer()) return;
     const input = analysisInput();
     if (!input.question) { showToast('请先输入或识别题目内容。','error'); questionInput.focus(); return; }
     if (!input.studentAnswer) { showToast('请填写你的答案或解题过程。','error'); studentAnswerInput.focus(); return; }
@@ -264,6 +272,32 @@ document.addEventListener('DOMContentLoaded', () => {
       applyOCR(result);
     } catch (error) { setStatus(error.message, 'error'); }
     finally { setBusy(false); }
+  });
+
+  chooseAnswerImageBtn.addEventListener('click', () => answerImageInput.click());
+  answerImageInput.addEventListener('change', async () => {
+    const file = answerImageInput.files[0];
+    answerImageInput.value = '';
+    if (!file || busy) return;
+    if (studentAnswerInput.value.trim() && !confirm('识别成功后会替换已有作答。要继续吗？')) return;
+    setBusy(true, 'answer-ocr');
+    setAnswerOcrStatus('正在逐行识别作答照片…');
+    let transcription;
+    try {
+      if (!window.NotebookAI?.recognizeAnswerImage) throw new Error('作答识别功能加载失败，请刷新后重试。');
+      transcription = await window.NotebookAI.recognizeAnswerImage(await prepareImage(file));
+    } catch (error) {
+      setAnswerOcrStatus(error.message, 'error');
+      return;
+    } finally { setBusy(false); }
+    if (studentAnswerInput.value !== transcription) {
+      studentAnswerInput.value = transcription;
+      invalidateAnalysis('作答已更新，请核对后重新分析。');
+    }
+    if (!focusUnclearAnswer()) {
+      setAnswerOcrStatus('已逐行填入作答，请对照原图核对。', 'success');
+      studentAnswerInput.focus();
+    }
   });
 
   // 从 localStorage 读取错题数据
@@ -388,6 +422,21 @@ document.addEventListener('DOMContentLoaded', () => {
     ocrStatus.hidden = !message;
   }
 
+  function setAnswerOcrStatus(message, state = 'info') {
+    answerOcrStatus.textContent = message;
+    answerOcrStatus.dataset.state = state;
+    answerOcrStatus.hidden = !message;
+  }
+
+  function focusUnclearAnswer() {
+    const position = studentAnswerInput.value.indexOf(answerOcrMarker);
+    if (position < 0) return false;
+    setAnswerOcrStatus(answerReviewMessage, 'warning');
+    studentAnswerInput.focus();
+    studentAnswerInput.setSelectionRange(position, position + answerOcrMarker.length);
+    return true;
+  }
+
   function setBusy(value, task = 'image') {
     busy = value;
     imageInput.disabled = value;
@@ -398,6 +447,9 @@ document.addEventListener('DOMContentLoaded', () => {
     questionInput.disabled = value;
     knowledgeInput.disabled = value;
     studentAnswerInput.disabled = value;
+    answerImageInput.disabled = value;
+    chooseAnswerImageBtn.disabled = value;
+    chooseAnswerImageBtn.textContent = value && task === 'answer-ocr' ? '识别作答中…' : '📷 识别作答照片';
     analyzeBtn.disabled = value;
     cancelEditBtn.disabled = value;
     saveBtn.disabled = value;
@@ -451,6 +503,7 @@ document.addEventListener('DOMContentLoaded', () => {
     questionInput.value = '';
     knowledgeInput.value = '';
     studentAnswerInput.value = '';
+    setAnswerOcrStatus('');
     currentAnalysis = null;
     analysisSignature = null;
     analysisDirty = false;
@@ -574,7 +627,7 @@ document.addEventListener('DOMContentLoaded', () => {
     workflowStatus.dataset.state=event.state === 'error' ? 'error' : event.state === 'paused' ? 'warning' : 'info';
   }
   async function processMistake(confirmReview=false) {
-    if (busy) return;
+    if (busy || focusUnclearAnswer()) return;
     if (!processor || !window.NotebookAI) { workflowStatus.textContent='全流程组件加载失败，请保留输入并刷新后重试。';return; }
     const request={input:analysisInput(),imageDataUrl:selectedImage,subjects:Array.from(subjectInput.options,option=>option.value),confirmReview,
       analysis:currentAnalysis && analysisSignature === inputSignature() ? {sourceSignature:analysisSignature,result:currentAnalysis} : null,
@@ -614,6 +667,8 @@ document.addEventListener('DOMContentLoaded', () => {
     questionInput.value = item.question || '';
     knowledgeInput.value = item.knowledgePoint || '';
     studentAnswerInput.value = item.studentAnswer || '';
+    if (studentAnswerInput.value.includes(answerOcrMarker)) setAnswerOcrStatus(answerReviewMessage, 'warning');
+    else setAnswerOcrStatus('');
     currentAnalysis = validSavedAnalysis(item.errorAnalysis) ? item.errorAnalysis : null;
     analysisSignature = currentAnalysis ? inputSignature() : null;
     analysisDirty = false;
