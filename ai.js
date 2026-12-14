@@ -141,6 +141,17 @@
     } finally { clearTimeout(timer); }
   }
 
+  async function requestTextWithTruncationRetry(prompt, options, task, maxTokens) {
+    const messages = [{role:'user',content:prompt}];
+    try { return await requestContent(messages, options, task, maxTokens); }
+    catch (error) {
+      if (error.code !== OUTPUT_TRUNCATED) throw error;
+      // 推理也会消耗返回额度。降低推理强度并留出更多空间给结果。
+      if (typeof options.onProgress === 'function') options.onProgress({phase:'output-retry',task});
+      return requestContent(messages, {...options, reasoningEffort:'low'}, task, 9500);
+    }
+  }
+
   function requestImageContent(imageDataUrl, prompt, options, task, maxTokens) {
     if (typeof imageDataUrl !== 'string' || !/^data:image\/(?:jpeg|png|webp);base64,/i.test(imageDataUrl)) {
       throw new Error('请先选择一张 JPG、PNG 或 WebP 图片。');
@@ -186,15 +197,7 @@
     if (input.question.length > 12000 || input.studentAnswer.length > 8000) throw new Error('题目或作答内容过长，请保留当前这一题的关键内容后重试。');
     if (!global.NotebookPrompts || typeof global.NotebookPrompts.buildAnalysisPrompt !== 'function') throw new Error('分析组件加载不完整，请刷新后重试。');
     const version=global.NotebookPrompts.ANALYSIS_VERSION;
-    const messages = [{role:'user',content:global.NotebookPrompts.buildAnalysisPrompt(input,version)}];
-    let content;
-    try { content = await requestContent(messages, options, '分析', 2400); }
-    catch (error) {
-      if (error.code !== OUTPUT_TRUNCATED) throw error;
-      // 推理也会消耗返回额度。降低推理强度并留出更多空间给结果。
-      if (typeof options.onProgress === 'function') options.onProgress({phase:'analysis-retry'});
-      content = await requestContent(messages, {...options, reasoningEffort:'low'}, '分析', 9500);
-    }
+    const content = await requestTextWithTruncationRetry(global.NotebookPrompts.buildAnalysisPrompt(input,version), options, '分析', 2400);
     return {...normalizeAnalysis(content),promptVersion:version};
   }
   async function generatePractice(input, options = {}) {
@@ -209,12 +212,12 @@
     if (!global.NotebookPrompts || typeof global.NotebookPrompts.buildPracticePrompt !== 'function'
       || typeof global.NotebookPrompts.buildPracticeReviewPrompt !== 'function') throw new Error('练习组件加载不完整，请刷新后重试。');
     if (typeof options.onProgress === 'function') options.onProgress({phase:'generate'});
-    const content=await requestContent([{role:'user',content:global.NotebookPrompts.buildPracticePrompt(input)}],options,'练习生成',4000);
+    const content = await requestTextWithTruncationRetry(global.NotebookPrompts.buildPracticePrompt(input), options, '练习生成', 4000);
     const draft=normalizePractice(content,input.question);
     if (draft.status === 'insufficient') return {...draft,promptVersion:global.NotebookPrompts.PRACTICE_VERSION};
     // 单独求解复核，不把仅通过 JSON 字段检查的草稿直接当作最终练习。
     if (typeof options.onProgress === 'function') options.onProgress({phase:'review'});
-    const reviewedContent=await requestContent([{role:'user',content:global.NotebookPrompts.buildPracticeReviewPrompt(input,draft)}],options,'练习核对',4000);
+    const reviewedContent = await requestTextWithTruncationRetry(global.NotebookPrompts.buildPracticeReviewPrompt(input,draft), options, '练习核对', 4000);
     return {...normalizePractice(reviewedContent,input.question),promptVersion:global.NotebookPrompts.PRACTICE_VERSION,reviewPromptVersion:global.NotebookPrompts.PRACTICE_REVIEW_VERSION};
   }
   async function generateStudyComment(summary, options = {}) {

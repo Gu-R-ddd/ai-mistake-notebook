@@ -195,7 +195,7 @@ document.addEventListener('DOMContentLoaded', () => {
     try {
       if (!window.NotebookAI || !window.NotebookAI.analyzeError) throw new Error('分析组件加载不完整，请刷新后重试。');
       const result = await window.NotebookAI.analyzeError(input, {onProgress:event => {
-        if (event.phase === 'analysis-retry') setAnalysisStatus('分析返回不完整，正在自动重试一次…');
+        if (event.phase === 'output-retry') setAnalysisStatus('分析返回不完整，正在自动重试一次…');
       }});
       if (requestedSignature !== inputSignature()) throw new Error('输入已经变化，请重新分析。');
       applyAnalysis(result);
@@ -213,7 +213,10 @@ document.addEventListener('DOMContentLoaded', () => {
     setPracticeStatus('正在生成并核对三道变式题，请稍候…');
     try {
       if (!window.NotebookAI || !window.NotebookAI.generatePractice) throw new Error('练习组件加载不完整，请刷新后重试。');
-      const result = await window.NotebookAI.generatePractice({...analysisInput(),errorAnalysis:currentAnalysis});
+      const result = await window.NotebookAI.generatePractice({...analysisInput(),errorAnalysis:currentAnalysis}, {onProgress:event => {
+        if (event.phase === 'review') setPracticeStatus('练习初稿已生成，正在核对题意与答案…');
+        if (event.phase === 'output-retry') setPracticeStatus(`${event.task}返回不完整，正在自动重试一次…`);
+      }});
       if (requestedSignature !== practiceSourceSignature()) throw new Error('原题或分析已经变化，请重新生成。');
       if (result.status === 'insufficient') throw new Error('暂不能生成：' + result.message);
       applyPractice({...result,sourceSignature:requestedSignature,generatedAt:new Date().toISOString()});

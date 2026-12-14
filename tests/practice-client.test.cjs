@@ -59,11 +59,43 @@ test('生成服务认为信息不足时保留补充要求，不展示猜测出�
   assert.equal(actual.questions.length,0);
   assert.match(actual.message,/图形条件/);
 });
-test('截断的生成结果报错，保留原题、作答和原分析',async()=>{
+test('练习生成连续截断时停止重试并保留原题、作答和分析',async()=>{
+  let calls = 0;
   const before=JSON.stringify(input);
-  const ai=client(async()=>response(result,'length'));
+  const ai=client(async()=>{ calls++; return response(result,'length'); });
   await assert.rejects(ai.generatePractice(input),/练习生成内容未完整返回/);
+  assert.equal(calls,2);
   assert.equal(JSON.stringify(input),before);
+});
+test('生成和独立核题截断时各补试一次，核题沿用同一份初稿',async()=>{
+  const requests = [];
+  const retries = [];
+  const draft = structuredClone(result);
+  draft.questions[0].answer = 'x=99';
+  const ai = client(async (url, init) => {
+    requests.push(JSON.parse(init.body));
+    if (requests.length === 1 || requests.length === 3) return response({},'length');
+    return response(requests.length === 2 ? draft : result);
+  });
+  const actual = await ai.generatePractice(input, {onProgress:event => {
+    if (event.phase === 'output-retry') retries.push(event.task);
+  }});
+  assert.equal(requests.length, 4);
+  assert.deepEqual(retries, ['练习生成','练习核对']);
+  for (const [first, retry] of [[requests[0], requests[1]], [requests[2], requests[3]]]) {
+    assert.deepEqual(retry.messages, first.messages);
+    assert.ok(retry.max_tokens > first.max_tokens);
+    assert.equal(retry.reasoning_effort, 'low');
+  }
+  assert.match(requests[3].messages[0].content, /x=99/);
+  assert.equal(actual.questions.length, 3);
+  assert.equal(actual.questions[0].answer, 'x=3');
+});
+test('核题连续截断时停在核题，不重新生成或返回未核对的初稿',async()=>{
+  let calls = 0;
+  const ai = client(async()=>++calls === 1 ? response(result) : response(result,'length'));
+  await assert.rejects(ai.generatePractice(input),/练习核对内容未完整返回/);
+  assert.equal(calls,3);
 });
 test('仅展示独立核对后的结果，不展示答案有误的初稿',async()=>{
   const draft=structuredClone(result);draft.questions[0].answer='x=99';

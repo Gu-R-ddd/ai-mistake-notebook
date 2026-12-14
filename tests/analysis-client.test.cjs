@@ -57,7 +57,7 @@ test('分析截断时使用相同输入补试一次，并保留推理', async ()
   assert.equal(requests[1].reasoning_effort, 'low');
   assert.ok(requests[1].max_tokens > requests[0].max_tokens);
   assert.deepEqual(requests[1].messages, requests[0].messages);
-  assert.deepEqual(progress, ['analysis-retry']);
+  assert.deepEqual(progress, ['output-retry']);
 });
 
 test('两次分析都截断时保留原始输入并提示重试',async()=>{

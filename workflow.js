@@ -19,7 +19,7 @@
       const pause=message=>({ok:false,paused:true,step,message,retryable:false,...partial});
       const progress=(name,event)=>{
         if (event.phase === 'retry') emit(name,'running','连接短暂中断，正在重试一次…');
-        if (event.phase === 'analysis-retry') emit(name,'running','分析返回不完整，正在自动重试一次…');
+        if (event.phase === 'output-retry') emit(name,'running',`${event.task}返回不完整，正在自动重试一次…`);
         if (event.phase === 'review') emit(name,'running','练习初稿已生成，正在核对题意与答案…');
       };
       try {
