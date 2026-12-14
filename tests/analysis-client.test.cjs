@@ -43,9 +43,28 @@ test('不完整的分析结果不被用于页面',async()=>{
   const ai=client(async()=>response({...analysis,solution:[]}));
   await assert.rejects(ai.analyzeError(input),/缺少完整解法/);
 });
-test('模型返回截断时保留原始输入并提示重试',async()=>{
+test('分析截断时使用相同输入补试一次，并保留推理', async () => {
+  const requests = [];
+  const progress = [];
+  const ai = client(async (url, init) => {
+    requests.push(JSON.parse(init.body));
+    if (requests.length === 1) return response({}, 'length');
+    return response(analysis);
+  });
+  assert.equal((await ai.analyzeError(input, {onProgress:event => progress.push(event.phase)})).verdict, 'incorrect');
+  assert.equal(requests.length, 2);
+  assert.equal(requests[0].reasoning_effort, undefined);
+  assert.equal(requests[1].reasoning_effort, 'low');
+  assert.ok(requests[1].max_tokens > requests[0].max_tokens);
+  assert.deepEqual(requests[1].messages, requests[0].messages);
+  assert.deepEqual(progress, ['analysis-retry']);
+});
+
+test('两次分析都截断时保留原始输入并提示重试',async()=>{
   const original=JSON.stringify(input);
-  const ai=client(async()=>response(analysis,'length'));
+  let calls = 0;
+  const ai=client(async()=>{ calls++; return response(analysis,'length'); });
   await assert.rejects(ai.analyzeError(input),/分析内容未完整返回/);
+  assert.equal(calls, 2);
   assert.equal(JSON.stringify(input),original);
 });

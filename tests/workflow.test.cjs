@@ -124,8 +124,12 @@ test('双击或并发调用不会产生两份AI请求或重复保存',async()=>{
   assert.equal(h.count.analysis,1);assert.equal(h.count.save,1);
 });
 test('重试与独立核对进度可见，但不暴露原始上游错误',async()=>{
-  const h=setup(count=>({generatePractice:async(value,options)=>{count.practice++;options.onProgress({phase:'retry'});options.onProgress({phase:'review'});return practice;}}));
+  const h=setup(count=>({
+    analyzeError:async(value,options)=>{count.analysis++;options.onProgress({phase:'analysis-retry'});return analysis;},
+    generatePractice:async(value,options)=>{count.practice++;options.onProgress({phase:'retry'});options.onProgress({phase:'review'});return practice;},
+  }));
   assert.equal((await h.processor.processMistake(h.request())).ok,true);
+  assert.ok(h.events.some(e=>e.step==='analysis' && e.message.includes('分析返回不完整')));
   assert.ok(h.events.some(e=>e.message.includes('正在重试一次')));
   assert.ok(h.events.some(e=>e.message.includes('核对题意与答案')));
 });

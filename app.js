@@ -194,7 +194,9 @@ document.addEventListener('DOMContentLoaded', () => {
     const requestedSignature = inputSignature();
     try {
       if (!window.NotebookAI || !window.NotebookAI.analyzeError) throw new Error('分析组件加载不完整，请刷新后重试。');
-      const result = await window.NotebookAI.analyzeError(input);
+      const result = await window.NotebookAI.analyzeError(input, {onProgress:event => {
+        if (event.phase === 'analysis-retry') setAnalysisStatus('分析返回不完整，正在自动重试一次…');
+      }});
       if (requestedSignature !== inputSignature()) throw new Error('输入已经变化，请重新分析。');
       applyAnalysis(result);
       analysisPanel.scrollIntoView({behavior:'smooth',block:'start'});

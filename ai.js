@@ -2,6 +2,7 @@
 (function (global) {
   'use strict';
   const ENDPOINT = 'https://103.207.68.206:8443/chat/completions';
+  const OUTPUT_TRUNCATED = 'AI_OUTPUT_TRUNCATED';
 
   function normalizeResult(content, subjects) {
     if (typeof content !== 'string' || !content.trim()) throw new Error('识别结果为空，请换一张清晰图片后重试。');
@@ -107,7 +108,8 @@
           messages,
           response_format: { type: 'json_object' },
           max_tokens: maxTokens,
-          stream: false
+          stream: false,
+          ...(options.reasoningEffort ? { reasoning_effort: options.reasoningEffort } : {})
         })
       };
       let response;
@@ -126,7 +128,11 @@
       let data;
       try { data = await response.json(); } catch { throw new Error(`${task}服务返回异常，请重试。`); }
       const choice = data.choices && data.choices[0];
-      if (choice && choice.finish_reason === 'length') throw new Error(`${task}内容未完整返回，请缩短输入后重试。`);
+      if (choice && choice.finish_reason === 'length') {
+        const error = new Error(`${task}内容未完整返回，请缩短输入后重试。`);
+        error.code = OUTPUT_TRUNCATED;
+        throw error;
+      }
       return choice && choice.message && choice.message.content;
     } catch (error) {
       if (error.name === 'AbortError') throw new Error(`${task}超时，输入内容已保留，请稍后重试。`);
@@ -180,7 +186,15 @@
     if (input.question.length > 12000 || input.studentAnswer.length > 8000) throw new Error('题目或作答内容过长，请保留当前这一题的关键内容后重试。');
     if (!global.NotebookPrompts || typeof global.NotebookPrompts.buildAnalysisPrompt !== 'function') throw new Error('分析组件加载不完整，请刷新后重试。');
     const version=global.NotebookPrompts.ANALYSIS_VERSION;
-    const content=await requestContent([{role:'user',content:global.NotebookPrompts.buildAnalysisPrompt(input,version)}],options,'分析',2400);
+    const messages = [{role:'user',content:global.NotebookPrompts.buildAnalysisPrompt(input,version)}];
+    let content;
+    try { content = await requestContent(messages, options, '分析', 2400); }
+    catch (error) {
+      if (error.code !== OUTPUT_TRUNCATED) throw error;
+      // 推理也会消耗返回额度。降低推理强度并留出更多空间给结果。
+      if (typeof options.onProgress === 'function') options.onProgress({phase:'analysis-retry'});
+      content = await requestContent(messages, {...options, reasoningEffort:'low'}, '分析', 9500);
+    }
     return {...normalizeAnalysis(content),promptVersion:version};
   }
   async function generatePractice(input, options = {}) {
