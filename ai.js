@@ -1,7 +1,7 @@
 /* 前端只保存公开的 Worker 地址，API Key 始终由 Worker 的 Secret 读取。 */
 (function (global) {
   'use strict';
-  const ENDPOINT = 'https://ai-notebook-proxy.zhengziyi827.workers.dev/chat/completions';
+  const ENDPOINT = 'https://103.207.68.206:8443/chat/completions';
 
   function normalizeResult(content, subjects) {
     if (typeof content !== 'string' || !content.trim()) throw new Error('识别结果为空，请换一张清晰图片后重试。');

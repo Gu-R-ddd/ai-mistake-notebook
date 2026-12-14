@@ -23,7 +23,7 @@ test('图片请求经公开 Worker 发送结构化输入，前端不发送密钥
   assert.equal(actual.question,'求 f(x)=x²−2x 的最小值。');
   assert.equal(actual.subject,'高等数学');
   assert.equal(actual.knowledgePoint,'函数最值');
-  assert.equal(request.url,'https://ai-notebook-proxy.zhengziyi827.workers.dev/chat/completions');
+  assert.equal(request.url,'https://103.207.68.206:8443/chat/completions');
   const body = JSON.parse(request.init.body);
   assert.equal(body.messages[0].content[1].image_url.url,photo);
   assert.equal(body.response_format.type,'json_object');

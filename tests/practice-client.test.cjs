@@ -19,7 +19,7 @@ function response(value,finish='stop'){return {ok:true,status:200,json:async()=>
 
 test('练习根据原错因生成完整三题，只发送白名单资料，不发送额外笔记或密钥',async()=>{
   let payload;
-  const ai=client(async(url,init)=>{assert.ok(url.startsWith('https://ai-notebook-proxy.'));assert.equal('Authorization' in init.headers,false);payload=JSON.parse(init.body);return response(result);});
+  const ai=client(async(url,init)=>{assert.equal(url,'https://103.207.68.206:8443/chat/completions');assert.equal('Authorization' in init.headers,false);payload=JSON.parse(init.body);return response(result);});
   const actual=await ai.generatePractice(input);
   assert.equal(actual.questions.length,3);
   assert.equal(actual.questions[0].answer,'x=3');
