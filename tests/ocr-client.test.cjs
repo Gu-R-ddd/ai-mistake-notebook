@@ -101,3 +101,8 @@ test('完全看不清的作答和格式错误的结果不可用于替换作答',
   const invalid = client(async () => response(JSON.stringify({lines:[12]})));
   await assert.rejects(invalid.recognizeAnswerImage(photo), /格式异常/);
 });
+
+test('把算式缺字处的遮挡方块转为核对标记，保留证明结尾的实心方块', async () => {
+  const ai = client(async () => response(JSON.stringify({lines:['Check: m=■', '证毕 ■', 'y=�/3']})));
+  assert.equal(await ai.recognizeAnswerImage(photo), 'Check: m=【看不清】\n证毕 ■\ny=【看不清】/3');
+});

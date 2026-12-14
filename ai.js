@@ -163,8 +163,11 @@
     if (!Array.isArray(lines) || lines.some(line => typeof line !== 'string')) {
       throw new Error('作答识别结果格式异常，请重试。');
     }
-    const transcription = lines.join('\n');
-    if (!transcription.replaceAll(prompts.ANSWER_OCR_MARKER, '').trim()) {
+    const marker = prompts.ANSWER_OCR_MARKER;
+    const transcription = lines.join('\n')
+      .replace(/�+/g, marker)
+      .replace(/([=＝+\-−×÷\/][ \t]*)[■█]+/g, (match, operator) => operator + marker);
+    if (!transcription.replaceAll(marker, '').trim()) {
       throw new Error('没有识别到可读的作答，请裁剪作答区域或换一张清晰图片。');
     }
     if (transcription.length > 8000) throw new Error('识别内容过长，请只保留这一题的作答照片。');
